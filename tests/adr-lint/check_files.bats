@@ -162,3 +162,39 @@ run_step() {
   run_step "$_base" docs/a+b
   [ "$status" -ne 0 ]
 }
+
+@test "PR deletes an ADR and adds an unrelated one with the same number" {
+  printf '# Old\n\nThe old decision, in its own words.\n' > "$repo/docs/adr/0005_old.md"; commit_all add
+  local _base; _base=$(head_sha)
+  git -C "$repo" rm -q docs/adr/0005_old.md
+  mkdir -p "$repo/docs/adr"
+  printf '# Other\n\nAn entirely different decision with other content.\n' > "$repo/docs/adr/0005_other.md"; commit_all swap
+  run_step "$_base"
+  [ "$status" -ne 0 ]
+  [[ $output == *"0005_other.md"* ]]
+}
+
+@test "a number added and deleted on a merged side branch is still taken" {
+  write_adr 0001_first.md; commit_all add
+  git -C "$repo" checkout -q -b side
+  write_adr 0002_side.md; commit_all "add 0002"
+  git -C "$repo" rm -q docs/adr/0002_side.md; commit_all "delete 0002"
+  git -C "$repo" checkout -q main
+  write_adr 0003_main.md; commit_all "main work"
+  git -C "$repo" merge -q --no-ff -m merge side
+  local _base; _base=$(head_sha)
+  write_adr 0002_again.md; commit_all reuse
+  run_step "$_base"
+  [ "$status" -ne 0 ]
+  [[ $output == *"0002_again.md"* ]]
+}
+
+@test "ADRs at the repository root are checked with adr-dir ." {
+  printf '# T\n' > "$repo/0001_old.md"; printf '# T\n' > "$repo/0002_keep.md"; commit_all add
+  git -C "$repo" rm -q 0001_old.md; commit_all delete
+  local _base; _base=$(head_sha)
+  printf '# T\n' > "$repo/0001_reused.md"; commit_all reuse
+  run_step "$_base" .
+  [ "$status" -ne 0 ]
+  [[ $output == *"0001_reused.md"* ]]
+}

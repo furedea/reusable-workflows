@@ -258,9 +258,10 @@ The checks run in this order, and the job fails at the first one that fails:
     - the file does not start with a front matter block (`---` on the first line); delete the block, and delete any
         ADR that this one replaced;
     - on a pull request, an ADR that the pull request adds does not use a number that any ADR file in
-        `<adr-dir>` ever had in the history of the base commit, so the number of a deleted ADR is never reused. A number
-        whose ADR the same pull request deletes may be written again (a rename that keeps the number). This check is
-        skipped on push events.
+        `<adr-dir>` ever had in the history of the base commit, so the number of a deleted ADR is never reused. Only a
+        rename that git detects and that keeps the number is exempt; deleting an ADR and adding an unrelated one with its
+        number is a reuse, and so is a rename edited so much that git no longer sees it as one. The whole history is
+        followed, including merged side branches. This check is skipped on push events.
 
 Anything that does not match the fixed shape is a violation; nothing is interpreted (no other ADR formats).
 
