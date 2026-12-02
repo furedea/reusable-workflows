@@ -44,6 +44,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      # actions/checkout follows a symlink at its destination, and the caller's repository may hold one at this path.
+      - name: Remove a scripts directory that the caller's repository holds
+        run: rm -rf -- "$SCRIPTS_CHECKOUT"
+
       # The scripts of this workflow at its own commit, in a hidden directory that no step below reads as ADRs. Checked
       # out after the caller's repository because a checkout into the workspace root replaces the workspace.
       - name: Checkout the scripts
