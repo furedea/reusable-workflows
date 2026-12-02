@@ -22,7 +22,7 @@ Composite action, called as a step: `.github/actions/nix-setup` (see "nix-setup 
 Workflows for this repository only, not meant to be called from elsewhere:
 
 - `ci.yml` calls the shared workflows above and runs `nix-setup`, so that a pull request here tests its own
-  versions, and gates merging on `all-green`.
+    versions, and gates merging on `all-green`.
 - `release-please.yml` creates release PRs and `vX.Y.Z` tags by calling `release-pr.yml`.
 
 Workflow file names use kebab-case, as GitHub Actions and release-please-action do (`ls-lint` enforces it).
@@ -58,23 +58,23 @@ single source of truth of each rule (ADR-0021 there); the workflow checks agent-
 copies the rules. Model-judged rules (jev-lint) are not run: they need API keys and stay advisory (ADR-0020).
 
 - **When it scans.** Only on `pull_request` events. In every other case the job succeeds without scanning, so callers
-  need no `if`. There is no baseline file and no scan of the whole tree.
+    need no `if`. There is no baseline file and no scan of the whole tree.
 - **Which findings count.** ast-grep scans the whole checkout, and
-  [reviewdog](https://github.com/reviewdog/reviewdog) keeps the findings on added or modified lines
-  (`-filter-mode=added`) of the diff of the pull request, which it fetches from the API; a pure rename changes no
-  line. The checkout of agent-config's rules, inside the workspace, is scanned too, and its findings are dropped
-  because they are outside the diff. reviewdog compares the start line of a finding, so a finding on a function counts
-  when its first line changed. Violations that already exist in untouched lines are neither reported nor gating, so
-  the first run in a repository does not fail on old code.
+    [reviewdog](https://github.com/reviewdog/reviewdog) keeps the findings on added or modified lines
+    (`-filter-mode=added`) of the diff of the pull request, which it fetches from the API; a pure rename changes no
+    line. The checkout of agent-config's rules, inside the workspace, is scanned too, and its findings are dropped
+    because they are outside the diff. reviewdog compares the start line of a finding, so a finding on a function counts
+    when its first line changed. Violations that already exist in untouched lines are neither reported nor gating, so
+    the first run in a repository does not fail on old code.
 - **What fails the job.** A finding with `severity: error`, the level that ADR-0021 lets block (a rule judges one
-  local construct, and "a rule is either enabled as `error` or deleted"; the revision in furedea/agent-config#203).
-  Findings of any other severity are annotations and do not fail the job. ast-grep's SARIF output carries the
-  rule's `message` but not its `note`.
+    local construct, and "a rule is either enabled as `error` or deleted"; the revision in furedea/agent-config#203).
+    Findings of any other severity are annotations and do not fail the job. ast-grep's SARIF output carries the
+    rule's `message` but not its `note`.
 - **Not run.** A repository's own `sgconfig.yml` is not read; only the shared rules apply.
 
-| Input              | Default                       | Meaning                                              |
-| ------------------ | ----------------------------- | ---------------------------------------------------- |
-| `agent-config-ref` | a full SHA of agent-config    | Commit of agent-config whose rules are applied       |
+| Input              | Default                    | Meaning                                        |
+| ------------------ | -------------------------- | ---------------------------------------------- |
+| `agent-config-ref` | a full SHA of agent-config | Commit of agent-config whose rules are applied |
 
 ```yaml
 jobs:
@@ -233,33 +233,34 @@ force, and a decision that a newer ADR replaces is deleted (git keeps it). The r
 The checks run in this order, and the job fails at the first one that fails:
 
 1. markdownlint-cli2 over `<adr-dir>/**/*.md` only, with the settings of the caller's `<adr-dir>/.markdownlint.yml`.
-   This step adds no settings of its own: the caller's file carries everything, for example the MADR project's
-   settings. Do not enable `MD043` there: it would apply to every ADR, including the old ones below `madr-from`, which
-   the next step checks instead. markdownlint-cli2 uses the nearest config, so the file must be at
-   `<adr-dir>/.markdownlint.yml` (a config in a parent directory is used only when that file is absent, with
-   markdownlint's defaults otherwise). `tests/adr-lint/fixtures/valid/.markdownlint.yml` shows the MADR settings:
+    This step adds no settings of its own: the caller's file carries everything, for example the MADR project's
+    settings. Do not enable `MD043` there: it would apply to every ADR, including the old ones below `madr-from`, which
+    the next step checks instead. markdownlint-cli2 uses the nearest config, so the file must be at
+    `<adr-dir>/.markdownlint.yml` (a config in a parent directory is used only when that file is absent, with
+    markdownlint's defaults otherwise). `tests/adr-lint/fixtures/valid/.markdownlint.yml` shows the MADR settings:
 
-   ```yaml
-   default: true
-   MD013: false
-   MD024: false
-   ```
+    ```yaml
+    default: true
+    MD013: false
+    MD024: false
+    ```
 
 2. MD043 (the heading structure of MADR) over the ADRs numbered at or above `madr-from`, by a second markdownlint-cli2 run
-   whose config is fixed in the workflow: only `MD043`, requiring a title, `## Context and Problem Statement`,
-   `## Considered Options` and `## Decision Outcome` in that order, with other headings allowed between and after them
-   (the optional sections of MADR). The caller's `.markdownlint.yml` is not merged into it. The step is skipped when no
-   ADR qualifies. A repository whose old ADRs are not MADR-shaped sets `madr-from` to the number of its first MADR ADR.
+    whose config is fixed in the workflow: only `MD043`, requiring a title, `## Context and Problem Statement`,
+    `## Considered Options` and `## Decision Outcome` in that order, with other headings allowed between and after them
+    (the optional sections of MADR). The caller's `.markdownlint.yml` is not merged into it. The step is skipped when no
+    ADR qualifies. A repository whose old ADRs are not MADR-shaped sets `madr-from` to the number of its first MADR ADR.
 3. `lychee --offline` over `<adr-dir>`: links between ADRs.
 4. A shell check of the Markdown files directly in `<adr-dir>`, except `README.md`. It reports every violation, then
-   fails:
-   - the file name is `NNNN_<words>.md`: four digits, an underscore, then lowercase words joined by underscores;
-   - no two files have the same number;
-   - the file does not start with a front matter block (`---` on the first line); delete the block, and delete any
-     ADR that this one replaced;
-   - on a pull request, an ADR that the pull request adds (a rename is not an addition) does not use a number that
-     any ADR file in `<adr-dir>` ever had in the history of the base commit, so the number of a deleted ADR is never
-     reused. This check is skipped on push events.
+    fails:
+    - the file name is `NNNN_<words>.md`: four digits, an underscore, then lowercase words joined by underscores;
+    - no two files have the same number;
+    - the file does not start with a front matter block (`---` on the first line); delete the block, and delete any
+        ADR that this one replaced;
+    - on a pull request, an ADR that the pull request adds does not use a number that any ADR file in
+        `<adr-dir>` ever had in the history of the base commit, so the number of a deleted ADR is never reused. A number
+        whose ADR the same pull request deletes may be written again (a rename that keeps the number). This check is
+        skipped on push events.
 
 Anything that does not match the fixed shape is a violation; nothing is interpreted (no other ADR formats).
 
@@ -295,10 +296,10 @@ releases become immutable only when the caller enables the repository setting "E
 (Settings > General > Releases). Enable it before the first release.
 
 1. `release-pr` (`release-pr.yml`) opens or updates the release PR. When the PR is merged it creates the tag and a
-   **draft** release, and outputs `release_created` and `tag_name`.
+    **draft** release, and outputs `release_created` and `tag_name`.
 2. `build` (the caller's own job) builds the artifacts on the tag and uploads them as one workflow artifact.
 3. `release-publish` (`release-publish.yml`) checks that the tag points to the commit of the run and that the
-   release is still a draft, attests every file of the artifact, uploads the files to the draft and publishes it.
+    release is still a draft, attests every file of the artifact, uploads the files to the draft and publishes it.
 
 The build stays in the caller because each repository builds differently; only the release steps are shared.
 The files in the artifact are exactly the release assets: put checksums and every other asset there too. The
@@ -452,15 +453,15 @@ Every tool these workflows run is pinned so that its content cannot change, not 
 Renovate updates each pin through the `customManagers` in `renovate.json`:
 
 - `nix-lint.yml`, `gha-lint.yml`, `ast-grep.yml` (reviewdog only), `adr-lint.yml` and `ci.yml` (bats): one nixpkgs revision in the job env
-  `NIXPKGS_REV` (the same value in all five files). It provides nixfmt, statix, deadnix, actionlint, markdownlint-cli2, lychee and bats, and a nixpkgs revision fixes every input by hash.
-  The nixpkgs actionlint bundles shellcheck and pyflakes. It is run with `nix run` from this revision instead of
-  a release asset download, because a release asset is not checksum-verified and can be replaced. Renovate moves
-  the revision in all five files to the head of `nixos-unstable` in one pull request.
+    `NIXPKGS_REV` (the same value in all five files). It provides nixfmt, statix, deadnix, actionlint, markdownlint-cli2, lychee and bats, and a nixpkgs revision fixes every input by hash.
+    The nixpkgs actionlint bundles shellcheck and pyflakes. It is run with `nix run` from this revision instead of
+    a release asset download, because a release asset is not checksum-verified and can be replaced. Renovate moves
+    the revision in all five files to the head of `nixos-unstable` in one pull request.
 - `gha-lint.yml`: zizmor `version: 1.32.0`. The pinned SHA of `zizmor-action` carries a lockfile with hashes, so
-  this version fixes the content of zizmor as well.
+    this version fixes the content of zizmor as well.
 - Nix and the Claude CLI are pinned by the SHA of the action that installs them (`install-nix-action` v31.11.3
-  installs Nix 2.35.4, `claude-code-action` v1.0.268 installs Claude CLI 2.1.318). They move up together with the
-  action when Renovate updates it.
+    installs Nix 2.35.4, `claude-code-action` v1.0.268 installs Claude CLI 2.1.318). They move up together with the
+    action when Renovate updates it.
 - `runs-on: ubuntu-24.04` in every workflow instead of `ubuntu-latest`. GitHub provides the two newest Ubuntu
-  LTS releases, and its `ubuntu-latest` migration notice advises pinning 24.04. `ubuntu-26.04` is not used because
-  the pinned actionlint 1.7.12 does not know the label (furedea/reusable-workflows#17).
+    LTS releases, and its `ubuntu-latest` migration notice advises pinning 24.04. `ubuntu-26.04` is not used because
+    the pinned actionlint 1.7.12 does not know the label (furedea/reusable-workflows#17).
