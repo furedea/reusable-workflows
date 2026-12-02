@@ -1,16 +1,23 @@
 #!/usr/bin/env bats
-# Tests of the "Check ADR files" step of adr-lint.yml: each condition has a passing and a failing case.
+# Tests of the "Validate adr-dir" and "Check ADR files" steps of adr-lint.yml: each condition has a passing and a
+# failing case.
 
-setup() {
+# extract_step <step name> <output file>: writes the run script of the named step of adr-lint.yml
+extract_step() {
   local _workflow="$BATS_TEST_DIRNAME/../../.github/workflows/adr-lint.yml"
-  awk '
-    $0 ~ /^      - name: Check ADR files$/ { in_step = 1; next }
+  awk -v name="      - name: $1" '
+    $0 == name { in_step = 1; next }
     in_step && /^        run: \|$/ { in_run = 1; next }
     in_run && /^          / { sub(/^          /, ""); print; next }
     in_run && /^$/ { print; next }
     in_run { exit }
-  ' "$_workflow" > "$BATS_TEST_TMPDIR/step.sh"
-  [[ -s $BATS_TEST_TMPDIR/step.sh ]]
+  ' "$_workflow" > "$2"
+  [[ -s $2 ]]
+}
+
+setup() {
+  extract_step "Check ADR files" "$BATS_TEST_TMPDIR/step.sh"
+  extract_step "Validate adr-dir" "$BATS_TEST_TMPDIR/validate.sh"
 
   readonly repo="$BATS_TEST_TMPDIR/repo"
   mkdir -p "$repo/docs/adr"
@@ -26,7 +33,7 @@ head_sha() { git -C "$repo" rev-parse HEAD; }
 # run_step <BASE_SHA> [ADR_DIR]: sets $status and $output
 run_step() {
   cd "$repo" || return
-  ADR_DIR=${2:-docs/adr} BASE_SHA=${1:-} run bash -e -o pipefail "$BATS_TEST_TMPDIR/step.sh"
+  ADR_DIR=${2-docs/adr} BASE_SHA=${1:-} run bash -e -o pipefail "$BATS_TEST_TMPDIR/step.sh"
 }
 
 @test "valid ADRs and README pass" {
@@ -139,17 +146,19 @@ run_step() {
   [[ $output == *"0002_current.md"* ]]
 }
 
-@test "reuse is detected whatever way adr-dir is written" {
-  write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
-  git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local _base; _base=$(head_sha)
-  write_adr 0002_reused.md; commit_all "reuse 0002"
+@test "a non-canonical adr-dir is rejected" {
+  write_adr 0001_first.md
   local _adr_dir
-  for _adr_dir in ./docs/adr docs//adr docs/adr/ docs/./adr docs/x/../adr "$repo/docs/adr"; do
-    run_step "$_base" "$_adr_dir"
+  for _adr_dir in ./docs/adr docs//adr docs/adr/ docs/./adr docs/x/../adr ../adr . .. "$repo/docs/adr" ""; do
+    ADR_DIR=$_adr_dir run bash -e -o pipefail "$BATS_TEST_TMPDIR/validate.sh"
     [ "$status" -ne 0 ]
-    [[ $output == *"0002_reused.md"* ]]
+    [[ $output == *"canonical repository-relative path"* ]]
   done
+}
+
+@test "the canonical adr-dir docs/adr is accepted" {
+  ADR_DIR=docs/adr run bash -e -o pipefail "$BATS_TEST_TMPDIR/validate.sh"
+  [ "$status" -eq 0 ]
 }
 
 @test "a directory name with regex metacharacters is matched literally" {
@@ -187,16 +196,6 @@ run_step() {
   run_step "$_base"
   [ "$status" -ne 0 ]
   [[ $output == *"0002_again.md"* ]]
-}
-
-@test "ADRs at the repository root are checked with adr-dir ." {
-  printf '# T\n' > "$repo/0001_old.md"; printf '# T\n' > "$repo/0002_keep.md"; commit_all add
-  git -C "$repo" rm -q 0001_old.md; commit_all delete
-  local _base; _base=$(head_sha)
-  printf '# T\n' > "$repo/0001_reused.md"; commit_all reuse
-  run_step "$_base" .
-  [ "$status" -ne 0 ]
-  [[ $output == *"0001_reused.md"* ]]
 }
 
 @test "a replacement ADR that shares the MADR skeleton with the deleted one is a reuse" {
