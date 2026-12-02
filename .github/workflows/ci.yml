@@ -58,7 +58,7 @@ jobs:
       - name: Check that Nix works
         run: nix --version
 
-  # Calls the reusable workflow on the conforming fixtures.
+  # Calls the reusable workflow on the conforming fixtures: MADR ADRs without front matter.
   adr-lint:
     uses: ./.github/workflows/adr-lint.yml # zizmor: ignore[self-repository]
     permissions:
@@ -74,6 +74,28 @@ jobs:
     with:
       adr-dir: tests/adr-lint/fixtures/madr-from
       madr-from: 2
+
+  # Runs the "Check ADR files" step of adr-lint.yml on generated repositories, for a passing and a failing case of each
+  # condition (a reusable workflow cannot be called here on a failing fixture without failing all-green).
+  adr-lint-files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # The nixpkgs revision of the reusable workflows; Renovate updates it.
+      NIXPKGS_REV: f9a75f41be3a74eab55d3a7679d34ad6cc0da977
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+
+      - name: Test the ADR file checks
+        run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#bats" -- --recursive tests/
 
   ast-grep:
     uses: ./.github/workflows/ast-grep.yml # zizmor: ignore[self-repository]
@@ -105,6 +127,7 @@ jobs:
       - nix-setup
       - adr-lint
       - adr-lint-madr-from
+      - adr-lint-files
       - ast-grep
       - claude-review
       - codex-review

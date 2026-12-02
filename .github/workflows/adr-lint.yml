@@ -13,11 +13,6 @@ on:
         required: false
         type: number
         default: 1
-      agent-config-ref:
-        description: Full commit SHA of furedea/agent-config whose adr-check command is run
-        type: string
-        # renovate: depName=furedea/agent-config
-        default: 138c542e3eec5ae6ec9e7080b619af6ee9b9fd0b
 
 permissions: {}
 
@@ -34,15 +29,13 @@ jobs:
       contents: read
     env:
       # nixos-unstable revision that provides markdownlint-cli2 and lychee, the one of nix-lint.yml and gha-lint.yml;
-      # Renovate updates it. adr-check is not pinned here: it comes from agent-config at `agent-config-ref`, so that CI
-      # runs the adr-check that the agent hooks run.
+      # Renovate updates it.
       NIXPKGS_REV: f9a75f41be3a74eab55d3a7679d34ad6cc0da977
       ADR_DIR: ${{ inputs.adr-dir }}
       MADR_FROM: ${{ inputs.madr-from }}
-      AGENT_CONFIG_REF: ${{ inputs.agent-config-ref }}
       BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
     steps:
-      # The full history gives adr-check the base commit of a pull request.
+      # The full history gives the ADR file check the history of the base commit of a pull request.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,10 +85,87 @@ jobs:
       - name: Run lychee
         run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#lychee" -- --offline --no-progress "$ADR_DIR"
 
-      - name: Run adr-check
+      # Every ADR is a decision in force: no front matter, and a replaced ADR is deleted, so its number must stay unused.
+      # The tests extract this step by name (tests/adr-lint/check_files.bats); keep the name.
+      - name: Check ADR files
         run: |
-          args=()
+          # Git prints repo-root-relative paths, so reduce ADR_DIR to that form: no ., .. or empty components, no
+          # workspace prefix, and "." for the repository root.
+          normalize_dir() {
+            local part
+            local -a parts out=()
+            IFS=/ read -ra parts <<< "$1"
+            for part in "${parts[@]}"; do
+              case $part in
+                '' | .) ;;
+                ..) ((${#out[@]} == 0)) || unset 'out[-1]' ;;
+                *) out+=("$part") ;;
+              esac
+            done
+            local IFS=/
+            echo "${out[*]:-.}"
+          }
+          dir=$(normalize_dir "${ADR_DIR#"$PWD"/}")
+          dir_prefix=$dir/
+          [[ $dir == . ]] && dir_prefix=
+          status=0
+          declare -A first_file_of_number=()
+
+          fail() {
+            echo "::error file=$1::$2"
+            status=1
+          }
+
+          shopt -s nullglob
+          for file in "$dir"/*.md; do
+            name=${file##*/}
+            [[ $name == README.md ]] && continue
+
+            if [[ $name =~ ^([0-9]{4})_[a-z0-9]+(_[a-z0-9]+)*\.md$ ]]; then
+              number=${BASH_REMATCH[1]}
+              if [[ -n ${first_file_of_number[$number]:-} ]]; then
+                fail "$file" "ADR number $number is also used by ${first_file_of_number[$number]}; every ADR needs its own number."
+              else
+                first_file_of_number[$number]=$name
+              fi
+            else
+              fail "$file" "The file name must be NNNN_<words>.md: four digits, an underscore, then lowercase words joined by underscores."
+            fi
+
+            IFS= read -r first_line < "$file" || true
+            if [[ ${first_line%$'\r'} == --- ]]; then
+              fail "$file" "ADRs have no front matter. Delete the front matter block, and delete any ADR that this one replaced (git keeps its history)."
+            fi
+          done
+
+          # The number of an ADR path directly in the directory, or nothing.
+          adr_number_of() {
+            local name=${1#"$dir_prefix"}
+            [[ $1 == "$dir_prefix"* && $name =~ ^([0-9]{4})_[^/]*\.md$ ]] && echo "${BASH_REMATCH[1]}"
+          }
+
+          # A number that any ADR ever had in the history of the base commit is taken, even when its file was deleted
+          # (--full-history also follows a side branch that added and deleted an ADR before it was merged). A rename that
+          # keeps the number is not a reuse, with a high similarity threshold so that an ADR sharing only the MADR skeleton with the
+          # deleted one is not taken for it; a deletion together with an addition of other content is.
           if [[ -n $BASE_SHA ]]; then
-            args+=(--base "$BASE_SHA")
+            declare -A number_used_in_history=()
+            while IFS= read -r path; do
+              number=$(adr_number_of "$path") && number_used_in_history[$number]=1
+            done < <(git -c core.quotePath=false log "$BASE_SHA" --full-history --no-renames --name-only --format= -- "$dir")
+
+            while IFS=$'\t' read -r kind first second; do
+              case $kind in
+                A) path=$first old_number= ;;
+                R*) path=$second old_number=$(adr_number_of "$first") || old_number= ;;
+                *) continue ;;
+              esac
+              number=$(adr_number_of "$path") || continue
+              [[ $number == "$old_number" ]] && continue
+              if [[ -n ${number_used_in_history[$number]:-} ]]; then
+                fail "$path" "ADR number $number was used by an ADR in the history of the base commit; a deleted number is never reused. Use the next unused number."
+              fi
+            done < <(git -c core.quotePath=false diff -M90% --name-status --diff-filter=AR "$BASE_SHA" HEAD -- "$dir")
           fi
-          nix run "github:furedea/agent-config/$AGENT_CONFIG_REF#adr-check" -- "${args[@]}" "$ADR_DIR"
+
+          exit "$status"
