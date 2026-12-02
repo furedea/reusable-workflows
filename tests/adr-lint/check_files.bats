@@ -2,14 +2,14 @@
 # Tests of the "Check ADR files" step of adr-lint.yml: each condition has a passing and a failing case.
 
 setup() {
-  local workflow="$BATS_TEST_DIRNAME/../../.github/workflows/adr-lint.yml"
+  local _workflow="$BATS_TEST_DIRNAME/../../.github/workflows/adr-lint.yml"
   awk '
     $0 ~ /^      - name: Check ADR files$/ { in_step = 1; next }
     in_step && /^        run: \|$/ { in_run = 1; next }
     in_run && /^          / { sub(/^          /, ""); print; next }
     in_run && /^$/ { print; next }
     in_run { exit }
-  ' "$workflow" > "$BATS_TEST_TMPDIR/step.sh"
+  ' "$_workflow" > "$BATS_TEST_TMPDIR/step.sh"
   [[ -s $BATS_TEST_TMPDIR/step.sh ]]
 
   readonly repo="$BATS_TEST_TMPDIR/repo"
@@ -70,26 +70,26 @@ run_step() {
 @test "PR adds an unused number" {
   write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
   git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local base; base=$(head_sha); readonly base
+  local _base; _base=$(head_sha)
   write_adr 0003_new.md; commit_all "add 0003"
-  run_step "$base"
+  run_step "$_base"
   [ "$status" -eq 0 ]
 }
 
 @test "PR renames an ADR but keeps the number" {
   write_adr 0001_first.md; write_adr 0003_new.md; commit_all add
-  local base; base=$(head_sha); readonly base
+  local _base; _base=$(head_sha)
   git -C "$repo" mv docs/adr/0003_new.md docs/adr/0003_renamed.md; commit_all rename
-  run_step "$base"
+  run_step "$_base"
   [ "$status" -eq 0 ]
 }
 
 @test "PR reuses a deleted number" {
   write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
   git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local base; base=$(head_sha); readonly base
+  local _base; _base=$(head_sha)
   write_adr 0002_reused.md; commit_all "reuse 0002"
-  run_step "$base"
+  run_step "$_base"
   [ "$status" -ne 0 ]
   [[ $output == *"0002_reused.md"* && $output == *"never reused"* ]]
 }
@@ -106,18 +106,18 @@ run_step() {
   write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
   git -C "$repo" mv docs/adr/0002_old.md docs/adr/0002_renamed.md; commit_all rename
   git -C "$repo" rm -q docs/adr/0002_renamed.md; commit_all delete
-  local base; base=$(head_sha); readonly base
+  local _base; _base=$(head_sha)
   write_adr 0002_again.md; commit_all reuse
-  run_step "$base"
+  run_step "$_base"
   [ "$status" -ne 0 ]
   [[ $output == *"0002_again.md"* ]]
 }
 
 @test "PR adds a new number next to existing ones" {
   write_adr 0001_first.md; commit_all add
-  local base; base=$(head_sha); readonly base
+  local _base; _base=$(head_sha)
   write_adr 0002_second.md; commit_all more
-  run_step "$base"
+  run_step "$_base"
   [ "$status" -eq 0 ]
 }
 
@@ -132,9 +132,9 @@ run_step() {
 @test "PR renumbers an ADR to a deleted number" {
   write_adr 0002_old.md; write_adr 0003_current.md; commit_all add
   git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local base; base=$(head_sha); readonly base
+  local _base; _base=$(head_sha)
   git -C "$repo" mv docs/adr/0003_current.md docs/adr/0002_current.md; commit_all renumber
-  run_step "$base"
+  run_step "$_base"
   [ "$status" -ne 0 ]
   [[ $output == *"0002_current.md"* ]]
 }
@@ -142,11 +142,11 @@ run_step() {
 @test "reuse is detected whatever way adr-dir is written" {
   write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
   git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local base; base=$(head_sha); readonly base
+  local _base; _base=$(head_sha)
   write_adr 0002_reused.md; commit_all "reuse 0002"
-  local adr_dir
-  for adr_dir in ./docs/adr docs//adr docs/adr/ "$repo/docs/adr"; do
-    run_step "$base" "$adr_dir"
+  local _adr_dir
+  for _adr_dir in ./docs/adr docs//adr docs/adr/ "$repo/docs/adr"; do
+    run_step "$_base" "$_adr_dir"
     [ "$status" -ne 0 ]
     [[ $output == *"0002_reused.md"* ]]
   done
@@ -156,9 +156,9 @@ run_step() {
   mkdir -p "$repo/docs/a+b"
   printf '# T\n' > "$repo/docs/a+b/0001_old.md"; commit_all add
   git -C "$repo" rm -q docs/a+b/0001_old.md; commit_all delete
-  local base; base=$(head_sha); readonly base
+  local _base; _base=$(head_sha)
   mkdir -p "$repo/docs/a+b"
   printf '# T\n' > "$repo/docs/a+b/0001_reused.md"; commit_all reuse
-  run_step "$base" docs/a+b
+  run_step "$_base" docs/a+b
   [ "$status" -ne 0 ]
 }
