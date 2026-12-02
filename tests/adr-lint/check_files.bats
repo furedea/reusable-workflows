@@ -70,7 +70,7 @@ run_step() {
 @test "PR adds an unused number" {
   write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
   git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local base; base=$(head_sha)
+  local base; base=$(head_sha); readonly base
   write_adr 0003_new.md; commit_all "add 0003"
   run_step "$base"
   [ "$status" -eq 0 ]
@@ -78,7 +78,7 @@ run_step() {
 
 @test "PR renames an ADR but keeps the number" {
   write_adr 0001_first.md; write_adr 0003_new.md; commit_all add
-  local base; base=$(head_sha)
+  local base; base=$(head_sha); readonly base
   git -C "$repo" mv docs/adr/0003_new.md docs/adr/0003_renamed.md; commit_all rename
   run_step "$base"
   [ "$status" -eq 0 ]
@@ -87,7 +87,7 @@ run_step() {
 @test "PR reuses a deleted number" {
   write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
   git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local base; base=$(head_sha)
+  local base; base=$(head_sha); readonly base
   write_adr 0002_reused.md; commit_all "reuse 0002"
   run_step "$base"
   [ "$status" -ne 0 ]
@@ -106,7 +106,7 @@ run_step() {
   write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
   git -C "$repo" mv docs/adr/0002_old.md docs/adr/0002_renamed.md; commit_all rename
   git -C "$repo" rm -q docs/adr/0002_renamed.md; commit_all delete
-  local base; base=$(head_sha)
+  local base; base=$(head_sha); readonly base
   write_adr 0002_again.md; commit_all reuse
   run_step "$base"
   [ "$status" -ne 0 ]
@@ -115,7 +115,7 @@ run_step() {
 
 @test "PR adds a new number next to existing ones" {
   write_adr 0001_first.md; commit_all add
-  local base; base=$(head_sha)
+  local base; base=$(head_sha); readonly base
   write_adr 0002_second.md; commit_all more
   run_step "$base"
   [ "$status" -eq 0 ]
@@ -132,7 +132,7 @@ run_step() {
 @test "PR renumbers an ADR to a deleted number" {
   write_adr 0002_old.md; write_adr 0003_current.md; commit_all add
   git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local base; base=$(head_sha)
+  local base; base=$(head_sha); readonly base
   git -C "$repo" mv docs/adr/0003_current.md docs/adr/0002_current.md; commit_all renumber
   run_step "$base"
   [ "$status" -ne 0 ]
@@ -142,7 +142,7 @@ run_step() {
 @test "reuse is detected whatever way adr-dir is written" {
   write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
   git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local base; base=$(head_sha)
+  local base; base=$(head_sha); readonly base
   write_adr 0002_reused.md; commit_all "reuse 0002"
   local adr_dir
   for adr_dir in ./docs/adr docs//adr docs/adr/ "$repo/docs/adr"; do
@@ -156,7 +156,7 @@ run_step() {
   mkdir -p "$repo/docs/a+b"
   printf '# T\n' > "$repo/docs/a+b/0001_old.md"; commit_all add
   git -C "$repo" rm -q docs/a+b/0001_old.md; commit_all delete
-  local base; base=$(head_sha)
+  local base; base=$(head_sha); readonly base
   mkdir -p "$repo/docs/a+b"
   printf '# T\n' > "$repo/docs/a+b/0001_reused.md"; commit_all reuse
   run_step "$base" docs/a+b
