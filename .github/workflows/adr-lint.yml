@@ -13,11 +13,6 @@ on:
         required: false
         type: number
         default: 1
-      agent-config-ref:
-        description: Full commit SHA of furedea/agent-config whose adr-check command is run
-        type: string
-        # renovate: depName=furedea/agent-config
-        default: 138c542e3eec5ae6ec9e7080b619af6ee9b9fd0b
 
 permissions: {}
 
@@ -34,15 +29,13 @@ jobs:
       contents: read
     env:
       # nixos-unstable revision that provides markdownlint-cli2 and lychee, the one of nix-lint.yml and gha-lint.yml;
-      # Renovate updates it. adr-check is not pinned here: it comes from agent-config at `agent-config-ref`, so that CI
-      # runs the adr-check that the agent hooks run.
+      # Renovate updates it.
       NIXPKGS_REV: f9a75f41be3a74eab55d3a7679d34ad6cc0da977
       ADR_DIR: ${{ inputs.adr-dir }}
       MADR_FROM: ${{ inputs.madr-from }}
-      AGENT_CONFIG_REF: ${{ inputs.agent-config-ref }}
       BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
     steps:
-      # The full history gives adr-check the base commit of a pull request.
+      # The full history gives the ADR file check the history of the base commit of a pull request.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,10 +85,54 @@ jobs:
       - name: Run lychee
         run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#lychee" -- --offline --no-progress "$ADR_DIR"
 
-      - name: Run adr-check
+      # Every ADR is a decision in force: no front matter, and a replaced ADR is deleted, so its number must stay unused.
+      # The tests extract this step by name (tests/adr-lint/check_files.test.sh); keep the name.
+      - name: Check ADR files
         run: |
-          args=()
+          dir=${ADR_DIR%/}
+          status=0
+          declare -A first_file_of_number=()
+
+          fail() {
+            echo "::error file=$1::$2"
+            status=1
+          }
+
+          shopt -s nullglob
+          for file in "$dir"/*.md; do
+            name=${file##*/}
+            [[ $name == README.md ]] && continue
+
+            if [[ $name =~ ^([0-9]{4})_[a-z0-9]+(_[a-z0-9]+)*\.md$ ]]; then
+              number=${BASH_REMATCH[1]}
+              if [[ -n ${first_file_of_number[$number]:-} ]]; then
+                fail "$file" "ADR number $number is also used by ${first_file_of_number[$number]}; every ADR needs its own number."
+              else
+                first_file_of_number[$number]=$name
+              fi
+            else
+              fail "$file" "The file name must be NNNN_<words>.md: four digits, an underscore, then lowercase words joined by underscores."
+            fi
+
+            IFS= read -r first_line < "$file" || true
+            if [[ ${first_line%$'\r'} == --- ]]; then
+              fail "$file" "ADRs have no front matter. Delete the front matter block, and delete any ADR that this one replaced (git keeps its history)."
+            fi
+          done
+
+          # A number that any ADR ever had in the history of the base commit is taken, even when its file was deleted.
           if [[ -n $BASE_SHA ]]; then
-            args+=(--base "$BASE_SHA")
+            declare -A number_used_in_history=()
+            while IFS= read -r path; do
+              [[ $path =~ ^$dir/([0-9]{4})_[^/]*\.md$ ]] && number_used_in_history[${BASH_REMATCH[1]}]=1
+            done < <(git -c core.quotePath=false log "$BASE_SHA" --no-renames --name-only --format= -- "$dir")
+
+            while IFS= read -r path; do
+              [[ $path =~ ^$dir/([0-9]{4})_[^/]*\.md$ ]] || continue
+              if [[ -n ${number_used_in_history[${BASH_REMATCH[1]}]:-} ]]; then
+                fail "$path" "ADR number ${BASH_REMATCH[1]} was used by an ADR in the history of the base commit; a deleted number is never reused. Use the next unused number."
+              fi
+            done < <(git -c core.quotePath=false diff --name-only -M --diff-filter=A "$BASE_SHA" HEAD -- "$dir")
           fi
-          nix run "github:furedea/agent-config/$AGENT_CONFIG_REF#adr-check" -- "${args[@]}" "$ADR_DIR"
+
+          exit "$status"

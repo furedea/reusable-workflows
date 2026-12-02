@@ -228,8 +228,9 @@ Add `nix-check` to `all-green`'s `needs`.
 
 ## adr-lint.yml
 
-Checks the MADR ADRs of the calling repository, whose shape is fixed by furedea/agent-config ADR-0025. The checks
-run in this order, and the job fails at the first one that fails:
+Checks the MADR ADRs of the calling repository. An ADR has no front matter: every ADR present is a decision in
+force, and a decision that a newer ADR replaces is deleted (git keeps it). The rationale is in furedea/agent-config#293.
+The checks run in this order, and the job fails at the first one that fails:
 
 1. markdownlint-cli2 over `<adr-dir>/**/*.md` only, with the settings of the caller's `<adr-dir>/.markdownlint.yml`.
    This step adds no settings of its own: the caller's file carries everything, for example the MADR project's
@@ -250,11 +251,15 @@ run in this order, and the job fails at the first one that fails:
    (the optional sections of MADR). The caller's `.markdownlint.yml` is not merged into it. The step is skipped when no
    ADR qualifies. A repository whose old ADRs are not MADR-shaped sets `madr-from` to the number of its first MADR ADR.
 3. `lychee --offline` over `<adr-dir>`: links between ADRs.
-4. `adr-check`, the command of furedea/agent-config (its ADR-0026), run with `nix run` at `agent-config-ref`. It
-   checks the front-matter shape against a JSON Schema and the cross-file rules (duplicate IDs, a reference to a
-   missing ADR, `supersedes` / `superseded-by` / `partly-superseded-by` reciprocity). On pull requests it is run with
-   `--base <base sha>` and also rejects a change of the body of an ADR that is `accepted` at the base. The rules
-   belong to agent-config: the agent hooks run the same command on edit, so CI and the hooks cannot disagree.
+4. A shell check of the Markdown files directly in `<adr-dir>`, except `README.md`. It reports every violation, then
+   fails:
+   - the file name is `NNNN_<words>.md`: four digits, an underscore, then lowercase words joined by underscores;
+   - no two files have the same number;
+   - the file does not start with a front matter block (`---` on the first line); delete the block, and delete any
+     ADR that this one replaced;
+   - on a pull request, an ADR that the pull request adds (a rename is not an addition) does not use a number that
+     any ADR file in `<adr-dir>` ever had in the history of the base commit, so the number of a deleted ADR is never
+     reused. This check is skipped on push events.
 
 Anything that does not match the fixed shape is a violation; nothing is interpreted (no other ADR formats).
 
@@ -269,19 +274,18 @@ jobs:
             madr-from: 1 # optional
 ```
 
-| Input              | Default             | Meaning                                                                             |
-| ------------------ | ------------------- | ----------------------------------------------------------------------------------- |
-| `adr-dir`          | `docs/adr`          | Directory of the ADRs, relative to the repository root                              |
-| `agent-config-ref` | a pinned commit SHA | Full commit SHA of furedea/agent-config whose `adr-check` is run; Renovate bumps it |
-| `madr-from`        | `1`                 | Number of the first ADR checked for the MADR headings; `1` checks every ADR         |
+| Input       | Default    | Meaning                                                                     |
+| ----------- | ---------- | --------------------------------------------------------------------------- |
+| `adr-dir`   | `docs/adr` | Directory of the ADRs, relative to the repository root                      |
+| `madr-from` | `1`        | Number of the first ADR checked for the MADR headings; `1` checks every ADR |
 
-Add `adr-lint` to `all-green`'s `needs`. The job needs no checkout of this repository: `adr-check` comes from agent-config
-and the markdownlint settings from the caller. On pull requests the job fetches the full history for `--base`.
+Add `adr-lint` to `all-green`'s `needs`. The job needs no checkout of this repository and depends on no other
+repository: the markdownlint settings come from the caller. On pull requests the job fetches the full history to find
+the numbers that the base commit has used.
 
-This workflow replaced a bash implementation of the front-matter checks (an action with two scripts, bats tests and
-violation fixtures). A second implementation of the same rules next to agent-config's would drift from the one the
-hooks run, so the rules and their tests live only in agent-config. `ci.yml` calls `adr-lint.yml` on the conforming
-fixtures in `tests/adr-lint/fixtures/valid`, which proves that the workflow runs end to end.
+`ci.yml` calls `adr-lint.yml` on the conforming fixtures in `tests/adr-lint/fixtures`, which proves that the workflow
+runs end to end, and runs `tests/adr-lint/check_files.bats` (bats), which extracts the shell check from the workflow and
+runs it on generated repositories: a passing and a failing case for each condition above.
 
 ## release-pr.yml and release-publish.yml
 
@@ -447,11 +451,11 @@ caller's repository, and a pinned `furedea/reusable-workflows/...@<sha>` cannot 
 Every tool these workflows run is pinned so that its content cannot change, not only its version string.
 Renovate updates each pin through the `customManagers` in `renovate.json`:
 
-- `nix-lint.yml`, `gha-lint.yml`, `ast-grep.yml` (reviewdog only) and `adr-lint.yml`: one nixpkgs revision in the job env
-  `NIXPKGS_REV` (the same value in all four files). It provides nixfmt, statix, deadnix, actionlint, markdownlint-cli2 and lychee, and a nixpkgs revision fixes every input by hash.
+- `nix-lint.yml`, `gha-lint.yml`, `ast-grep.yml` (reviewdog only), `adr-lint.yml` and `ci.yml` (bats): one nixpkgs revision in the job env
+  `NIXPKGS_REV` (the same value in all five files). It provides nixfmt, statix, deadnix, actionlint, markdownlint-cli2, lychee and bats, and a nixpkgs revision fixes every input by hash.
   The nixpkgs actionlint bundles shellcheck and pyflakes. It is run with `nix run` from this revision instead of
   a release asset download, because a release asset is not checksum-verified and can be replaced. Renovate moves
-  the revision in all four files to the head of `nixos-unstable` in one pull request.
+  the revision in all five files to the head of `nixos-unstable` in one pull request.
 - `gha-lint.yml`: zizmor `version: 1.32.0`. The pinned SHA of `zizmor-action` carries a lockfile with hashes, so
   this version fixes the content of zizmor as well.
 - Nix and the Claude CLI are pinned by the SHA of the action that installs them (`install-nix-action` v31.11.3

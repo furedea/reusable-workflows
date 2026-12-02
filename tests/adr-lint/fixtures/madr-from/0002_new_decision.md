@@ -1,9 +1,3 @@
----
-status: proposed
-date: 2026-01-02
-related: [ADR-0001]
----
-
 # New decision
 
 ## Context and Problem Statement
