@@ -86,10 +86,16 @@ jobs:
         run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#lychee" -- --offline --no-progress "$ADR_DIR"
 
       # Every ADR is a decision in force: no front matter, and a replaced ADR is deleted, so its number must stay unused.
-      # The tests extract this step by name (tests/adr-lint/check_files.test.sh); keep the name.
+      # The tests extract this step by name (tests/adr-lint/check_files.bats); keep the name.
       - name: Check ADR files
         run: |
-          dir=${ADR_DIR%/}
+          # Git prints repo-root-relative paths, so reduce ADR_DIR to that form: no ./, //, trailing / or workspace prefix.
+          dir=${ADR_DIR#"$PWD"/}
+          while [[ $dir == ./* || $dir == *//* || $dir == */ ]]; do
+            dir=${dir#./}
+            dir=${dir//\/\//\/}
+            dir=${dir%/}
+          done
           status=0
           declare -A first_file_of_number=()
 
@@ -120,19 +126,31 @@ jobs:
             fi
           done
 
+          # The number of an ADR path directly in the directory, or nothing.
+          adr_number_of() {
+            local name=${1#"$dir"/}
+            [[ $1 == "$dir"/* && $name =~ ^([0-9]{4})_[^/]*\.md$ ]] && echo "${BASH_REMATCH[1]}"
+          }
+
           # A number that any ADR ever had in the history of the base commit is taken, even when its file was deleted.
+          # An ADR that this pull request deletes is not reused when the pull request adds one with its number again,
+          # which is how a rename that keeps the number looks without rename detection.
           if [[ -n $BASE_SHA ]]; then
-            declare -A number_used_in_history=()
+            declare -A number_used_in_history=() number_deleted_here=()
             while IFS= read -r path; do
-              [[ $path =~ ^$dir/([0-9]{4})_[^/]*\.md$ ]] && number_used_in_history[${BASH_REMATCH[1]}]=1
+              number=$(adr_number_of "$path") && number_used_in_history[$number]=1
             done < <(git -c core.quotePath=false log "$BASE_SHA" --no-renames --name-only --format= -- "$dir")
 
             while IFS= read -r path; do
-              [[ $path =~ ^$dir/([0-9]{4})_[^/]*\.md$ ]] || continue
-              if [[ -n ${number_used_in_history[${BASH_REMATCH[1]}]:-} ]]; then
-                fail "$path" "ADR number ${BASH_REMATCH[1]} was used by an ADR in the history of the base commit; a deleted number is never reused. Use the next unused number."
+              number=$(adr_number_of "$path") && number_deleted_here[$number]=1
+            done < <(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=D "$BASE_SHA" HEAD -- "$dir")
+
+            while IFS= read -r path; do
+              number=$(adr_number_of "$path") || continue
+              if [[ -n ${number_used_in_history[$number]:-} && -z ${number_deleted_here[$number]:-} ]]; then
+                fail "$path" "ADR number $number was used by an ADR in the history of the base commit; a deleted number is never reused. Use the next unused number."
               fi
-            done < <(git -c core.quotePath=false diff --name-only -M --diff-filter=A "$BASE_SHA" HEAD -- "$dir")
+            done < <(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=A "$BASE_SHA" HEAD -- "$dir")
           fi
 
           exit "$status"

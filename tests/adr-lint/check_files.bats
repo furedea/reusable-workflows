@@ -23,10 +23,10 @@ write_adr() { printf '# Title\n\nBody.\n' > "$repo/docs/adr/$1"; }
 commit_all() { git -C "$repo" add -A && git -C "$repo" commit -q -m "$1"; }
 head_sha() { git -C "$repo" rev-parse HEAD; }
 
-# run_step <BASE_SHA>: sets $status and $output
+# run_step <BASE_SHA> [ADR_DIR]: sets $status and $output
 run_step() {
   cd "$repo" || return
-  ADR_DIR=docs/adr BASE_SHA=${1:-} run bash -e -o pipefail "$BATS_TEST_TMPDIR/step.sh"
+  ADR_DIR=${2:-docs/adr} BASE_SHA=${1:-} run bash -e -o pipefail "$BATS_TEST_TMPDIR/step.sh"
 }
 
 @test "valid ADRs and README pass" {
@@ -127,4 +127,38 @@ run_step() {
   run_step
   [ "$status" -ne 0 ]
   [[ $output == *"0001_dup.md"* && $output == *"0002_second.md"* ]]
+}
+
+@test "PR renumbers an ADR to a deleted number" {
+  write_adr 0002_old.md; write_adr 0003_current.md; commit_all add
+  git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
+  local base; base=$(head_sha)
+  git -C "$repo" mv docs/adr/0003_current.md docs/adr/0002_current.md; commit_all renumber
+  run_step "$base"
+  [ "$status" -ne 0 ]
+  [[ $output == *"0002_current.md"* ]]
+}
+
+@test "reuse is detected whatever way adr-dir is written" {
+  write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
+  git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
+  local base; base=$(head_sha)
+  write_adr 0002_reused.md; commit_all "reuse 0002"
+  local adr_dir
+  for adr_dir in ./docs/adr docs//adr docs/adr/ "$repo/docs/adr"; do
+    run_step "$base" "$adr_dir"
+    [ "$status" -ne 0 ]
+    [[ $output == *"0002_reused.md"* ]]
+  done
+}
+
+@test "a directory name with regex metacharacters is matched literally" {
+  mkdir -p "$repo/docs/a+b"
+  printf '# T\n' > "$repo/docs/a+b/0001_old.md"; commit_all add
+  git -C "$repo" rm -q docs/a+b/0001_old.md; commit_all delete
+  local base; base=$(head_sha)
+  mkdir -p "$repo/docs/a+b"
+  printf '# T\n' > "$repo/docs/a+b/0001_reused.md"; commit_all reuse
+  run_step "$base" docs/a+b
+  [ "$status" -ne 0 ]
 }
