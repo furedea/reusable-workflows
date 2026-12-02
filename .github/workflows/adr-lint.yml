@@ -31,25 +31,37 @@ jobs:
       # nixos-unstable revision that provides markdownlint-cli2 and lychee, the one of nix-lint.yml and gha-lint.yml;
       # Renovate updates it.
       NIXPKGS_REV: f9a75f41be3a74eab55d3a7679d34ad6cc0da977
+      SCRIPTS_CHECKOUT: .adr-lint-scripts
+      ADR_LINT_SCRIPTS: .adr-lint-scripts/scripts/adr-lint
       ADR_DIR: ${{ inputs.adr-dir }}
       MADR_FROM: ${{ inputs.madr-from }}
       BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
     steps:
-      # Every later step uses ADR_DIR, and git prints repo-root-relative paths, so it must be one in canonical form.
-      # The tests extract this step by name (tests/adr-lint/check_files.bats); keep the name.
-      - name: Validate adr-dir
-        run: |
-          if [[ -z $ADR_DIR || $ADR_DIR == /* || $ADR_DIR == */ || $ADR_DIR == *//* || /$ADR_DIR/ == */./* || /$ADR_DIR/ == */../* ]]; then
-            echo "::error::adr-dir '$ADR_DIR' must be a canonical repository-relative path such as docs/adr: not empty or absolute, no ./ or ../ component, no //, no trailing /."
-            exit 1
-          fi
-
       # The full history gives the ADR file check the history of the base commit of a pull request.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+
+      # actions/checkout follows a symlink at its destination, and the caller's repository may hold one at this path.
+      - name: Remove a scripts directory that the caller's repository holds
+        run: rm -rf -- "$SCRIPTS_CHECKOUT"
+
+      # The scripts of this workflow at its own commit, in a hidden directory that no step below reads as ADRs. Checked
+      # out after the caller's repository because a checkout into the workspace root replaces the workspace.
+      - name: Checkout the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ${{ env.SCRIPTS_CHECKOUT }}
+          sparse-checkout: scripts/adr-lint
+          persist-credentials: false
+
+      # Every later step uses ADR_DIR, and git prints repo-root-relative paths, so it must be one in canonical form.
+      - name: Validate adr-dir
+        run: bash "$ADR_LINT_SCRIPTS/validate_adr_dir.sh"
 
       - name: Install Nix
         uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
@@ -58,104 +70,11 @@ jobs:
       - name: Run markdownlint
         run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#markdownlint-cli2" -- "$ADR_DIR/**/*.md"
 
-      # MD043 over the ADRs numbered at or above `madr-from`, with a fixed config that enables only that rule. The files
-      # are copied beside the config because markdownlint-cli2 would otherwise prefer the caller's nearest config.
       - name: Check MADR headings
-        run: |
-          madr_dir=$(mktemp -d)
-          cat > "$madr_dir/.markdownlint.yml" <<'EOF'
-          default: false
-          MD043:
-            headings:
-              - "?"
-              - "## Context and Problem Statement"
-              - "*"
-              - "## Considered Options"
-              - "*"
-              - "## Decision Outcome"
-              - "*"
-          EOF
-          count=0
-          for file in "$ADR_DIR"/[0-9][0-9][0-9][0-9]_*.md; do
-            [[ -e $file ]] || continue
-            number=$(basename "$file")
-            number=$((10#${number%%_*}))
-            if ((number >= MADR_FROM)); then
-              cp "$file" "$madr_dir/"
-              count=$((count + 1))
-            fi
-          done
-          if ((count == 0)); then
-            echo "No ADR is numbered at or above $MADR_FROM; skipping."
-            exit 0
-          fi
-          nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#markdownlint-cli2" -- "$madr_dir/*.md"
+        run: bash "$ADR_LINT_SCRIPTS/check_madr_headings.sh"
 
       - name: Run lychee
         run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#lychee" -- --offline --no-progress "$ADR_DIR"
 
-      # Every ADR is a decision in force: no front matter, and a replaced ADR is deleted, so its number must stay unused.
-      # The tests extract this step by name (tests/adr-lint/check_files.bats); keep the name.
       - name: Check ADR files
-        run: |
-          status=0
-          declare -A first_file_of_number=()
-
-          fail() {
-            echo "::error file=$1::$2"
-            status=1
-          }
-
-          shopt -s nullglob
-          for file in "$ADR_DIR"/*.md; do
-            name=${file##*/}
-            [[ $name == README.md ]] && continue
-
-            if [[ $name =~ ^([0-9]{4})_[a-z0-9]+(_[a-z0-9]+)*\.md$ ]]; then
-              number=${BASH_REMATCH[1]}
-              if [[ -n ${first_file_of_number[$number]:-} ]]; then
-                fail "$file" "ADR number $number is also used by ${first_file_of_number[$number]}; every ADR needs its own number."
-              else
-                first_file_of_number[$number]=$name
-              fi
-            else
-              fail "$file" "The file name must be NNNN_<words>.md: four digits, an underscore, then lowercase words joined by underscores."
-            fi
-
-            IFS= read -r first_line < "$file" || true
-            if [[ ${first_line%$'\r'} == --- ]]; then
-              fail "$file" "ADRs have no front matter. Delete the front matter block, and delete any ADR that this one replaced (git keeps its history)."
-            fi
-          done
-
-          # The number of an ADR path directly in the directory, or nothing.
-          adr_number_of() {
-            local name=${1#"$ADR_DIR"/}
-            [[ $1 == "$ADR_DIR"/* && $name =~ ^([0-9]{4})_[^/]*\.md$ ]] && echo "${BASH_REMATCH[1]}"
-          }
-
-          # A number that any ADR ever had in the history of the base commit is taken, even when its file was deleted
-          # (--full-history also follows a side branch that added and deleted an ADR before it was merged). A rename that
-          # keeps the number is not a reuse, with a high similarity threshold so that an ADR sharing only the MADR skeleton with the
-          # deleted one is not taken for it; a deletion together with an addition of other content is.
-          if [[ -n $BASE_SHA ]]; then
-            declare -A number_used_in_history=()
-            while IFS= read -r path; do
-              number=$(adr_number_of "$path") && number_used_in_history[$number]=1
-            done < <(git -c core.quotePath=false log "$BASE_SHA" --full-history --no-renames --name-only --format= -- "$ADR_DIR")
-
-            while IFS=$'\t' read -r kind first second; do
-              case $kind in
-                A) path=$first old_number= ;;
-                R*) path=$second old_number=$(adr_number_of "$first") || old_number= ;;
-                *) continue ;;
-              esac
-              number=$(adr_number_of "$path") || continue
-              [[ $number == "$old_number" ]] && continue
-              if [[ -n ${number_used_in_history[$number]:-} ]]; then
-                fail "$path" "ADR number $number was used by an ADR in the history of the base commit; a deleted number is never reused. Use the next unused number."
-              fi
-            done < <(git -c core.quotePath=false diff -M90% --name-status --diff-filter=AR "$BASE_SHA" HEAD -- "$ADR_DIR")
-          fi
-
-          exit "$status"
+        run: bash "$ADR_LINT_SCRIPTS/check_adr_files.sh"
