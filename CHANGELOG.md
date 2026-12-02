@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.0.0](https://github.com/furedea/reusable-workflows/compare/v1.6.0...v2.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **adr-lint:** reject a non-canonical adr-dir instead of normalizing it ([#39](https://github.com/furedea/reusable-workflows/issues/39))
+* **adr-lint:** check ADR files in shell instead of adr-check ([#37](https://github.com/furedea/reusable-workflows/issues/37))
+
+### Features
+
+* **adr-lint:** check ADR files in shell instead of adr-check ([#37](https://github.com/furedea/reusable-workflows/issues/37)) ([9dc6a04](https://github.com/furedea/reusable-workflows/commit/9dc6a04d65c0949462d22fefe944ee1a819a710e))
+
+
+### Code Refactoring
+
+* **adr-lint:** reject a non-canonical adr-dir instead of normalizing it ([#39](https://github.com/furedea/reusable-workflows/issues/39)) ([60f069a](https://github.com/furedea/reusable-workflows/commit/60f069ae79fc6a3b96f3bfa6277844bec0548a59))
+
 ## [1.6.0](https://github.com/furedea/reusable-workflows/compare/v1.5.0...v1.6.0) (2026-11-17)
 
 
