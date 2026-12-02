@@ -119,7 +119,7 @@ jobs:
         run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#shellcheck" -- scripts/adr-lint/*.sh
 
       - name: Run shfmt
-        run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#shfmt" -- --diff scripts/adr-lint
+        run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#shfmt" -- --diff -i 2 -ci scripts/adr-lint
 
   ast-grep:
     uses: ./.github/workflows/ast-grep.yml # zizmor: ignore[self-repository]

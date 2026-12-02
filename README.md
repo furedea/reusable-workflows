@@ -283,12 +283,14 @@ jobs:
 
 `adr-dir` must be a canonical repository-relative path, the form that git prints: not empty or absolute, no `.` or
 `..` component (so no `./docs/adr` and not `.` for the repository root), no `//` and no trailing `/`. The job
-fails with an error on any other spelling, before any other step runs, instead of normalizing it.
+fails with an error on any other spelling, before any step that uses it runs (right after the two checkouts, because the
+validation is one of the checked-out scripts), instead of normalizing it.
 
 Add `adr-lint` to `all-green`'s `needs`. The job checks out the caller's repository, then the scripts in
 `scripts/adr-lint` of this repository at the commit of the called workflow (`job.workflow_repository` at
 `job.workflow_sha`) into the hidden directory `.adr-lint-scripts`, so the scripts always match the workflow that
-calls them. The markdownlint settings come from the caller. On pull requests the job fetches the full history to find
+calls them. This needs this repository to stay readable by the callers' `GITHUB_TOKEN`, that is, public. The
+markdownlint settings come from the caller. On pull requests the job fetches the full history to find
 the numbers that the base commit has used.
 
 `ci.yml` calls `adr-lint.yml` on the conforming fixtures in `tests/adr-lint/fixtures`, which proves that the workflow
