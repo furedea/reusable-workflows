@@ -285,13 +285,20 @@ jobs:
 `..` component (so no `./docs/adr` and not `.` for the repository root), no `//` and no trailing `/`. The job
 fails with an error on any other spelling, before any other step runs, instead of normalizing it.
 
-Add `adr-lint` to `all-green`'s `needs`. The job needs no checkout of this repository and depends on no other
-repository: the markdownlint settings come from the caller. On pull requests the job fetches the full history to find
+Add `adr-lint` to `all-green`'s `needs`. The job checks out the caller's repository, then the scripts in
+`scripts/adr-lint` of this repository at the commit of the called workflow (`job.workflow_repository` at
+`job.workflow_sha`) into the hidden directory `.adr-lint-scripts`, so the scripts always match the workflow that
+calls them. The markdownlint settings come from the caller. On pull requests the job fetches the full history to find
 the numbers that the base commit has used.
 
 `ci.yml` calls `adr-lint.yml` on the conforming fixtures in `tests/adr-lint/fixtures`, which proves that the workflow
-runs end to end, and runs `tests/adr-lint/check_files.bats` (bats), which extracts the shell check from the workflow and
-runs it on generated repositories: a passing and a failing case for each condition above.
+runs end to end, and runs the bats tests in `tests/adr-lint`, which run the scripts of `scripts/adr-lint` on generated
+repositories: a passing and a failing case for each condition above. Its `shell-lint` job runs shellcheck and shfmt on
+the scripts.
+
+`.github/actionlint.yaml` ignores actionlint's "property is not defined" error for `job.workflow_repository` and
+`job.workflow_sha` in `adr-lint.yml`: actionlint 1.7.12 does not know these documented properties
+(rhysd/actionlint#707, #757). Remove the file once actionlint does.
 
 ## release-pr.yml and release-publish.yml
 

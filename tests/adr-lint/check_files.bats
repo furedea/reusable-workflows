@@ -1,24 +1,9 @@
 #!/usr/bin/env bats
-# Tests of the "Validate adr-dir" and "Check ADR files" steps of adr-lint.yml: each condition has a passing and a
-# failing case.
+# Tests of scripts/adr-lint/validate_adr_dir.sh and check_adr_files.sh: each condition has a passing and a failing case.
 
-# extract_step <step name> <output file>: writes the run script of the named step of adr-lint.yml
-extract_step() {
-  local _workflow="$BATS_TEST_DIRNAME/../../.github/workflows/adr-lint.yml"
-  awk -v name="      - name: $1" '
-    $0 == name { in_step = 1; next }
-    in_step && /^        run: \|$/ { in_run = 1; next }
-    in_run && /^          / { sub(/^          /, ""); print; next }
-    in_run && /^$/ { print; next }
-    in_run { exit }
-  ' "$_workflow" > "$2"
-  [[ -s $2 ]]
-}
+readonly SCRIPTS_DIR="$BATS_TEST_DIRNAME/../../scripts/adr-lint"
 
 setup() {
-  extract_step "Check ADR files" "$BATS_TEST_TMPDIR/step.sh"
-  extract_step "Validate adr-dir" "$BATS_TEST_TMPDIR/validate.sh"
-
   readonly repo="$BATS_TEST_TMPDIR/repo"
   mkdir -p "$repo/docs/adr"
   git -C "$repo" init -q -b main
@@ -33,7 +18,7 @@ head_sha() { git -C "$repo" rev-parse HEAD; }
 # run_step <BASE_SHA> [ADR_DIR]: sets $status and $output
 run_step() {
   cd "$repo" || return
-  ADR_DIR=${2-docs/adr} BASE_SHA=${1:-} run bash -e -o pipefail "$BATS_TEST_TMPDIR/step.sh"
+  ADR_DIR=${2-docs/adr} BASE_SHA=${1:-} run bash -e -o pipefail "$SCRIPTS_DIR/check_adr_files.sh"
 }
 
 @test "valid ADRs and README pass" {
@@ -150,14 +135,14 @@ run_step() {
   write_adr 0001_first.md
   local _adr_dir
   for _adr_dir in ./docs/adr docs//adr docs/adr/ docs/./adr docs/x/../adr ../adr . .. "$repo/docs/adr" ""; do
-    ADR_DIR=$_adr_dir run bash -e -o pipefail "$BATS_TEST_TMPDIR/validate.sh"
+    ADR_DIR=$_adr_dir run bash -e -o pipefail "$SCRIPTS_DIR/validate_adr_dir.sh"
     [ "$status" -ne 0 ]
     [[ $output == *"canonical repository-relative path"* ]]
   done
 }
 
 @test "the canonical adr-dir docs/adr is accepted" {
-  ADR_DIR=docs/adr run bash -e -o pipefail "$BATS_TEST_TMPDIR/validate.sh"
+  ADR_DIR=docs/adr run bash -e -o pipefail "$SCRIPTS_DIR/validate_adr_dir.sh"
   [ "$status" -eq 0 ]
 }
 

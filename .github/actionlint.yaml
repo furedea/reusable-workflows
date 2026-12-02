@@ -1,0 +1,6 @@
+# actionlint 1.7.12 does not know the documented job.workflow_repository and job.workflow_sha (rhysd/actionlint#707,
+# #757). adr-lint.yml needs them to check out its own scripts. Drop this file once actionlint knows them.
+paths:
+  .github/workflows/adr-lint.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'
