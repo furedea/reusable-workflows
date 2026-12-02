@@ -145,7 +145,7 @@ run_step() {
   local _base; _base=$(head_sha)
   write_adr 0002_reused.md; commit_all "reuse 0002"
   local _adr_dir
-  for _adr_dir in ./docs/adr docs//adr docs/adr/ "$repo/docs/adr"; do
+  for _adr_dir in ./docs/adr docs//adr docs/adr/ docs/./adr docs/x/../adr "$repo/docs/adr"; do
     run_step "$_base" "$_adr_dir"
     [ "$status" -ne 0 ]
     [[ $output == *"0002_reused.md"* ]]
@@ -197,4 +197,16 @@ run_step() {
   run_step "$_base" .
   [ "$status" -ne 0 ]
   [[ $output == *"0001_reused.md"* ]]
+}
+
+@test "a replacement ADR that shares the MADR skeleton with the deleted one is a reuse" {
+  local _skeleton=$'## Context and Problem Statement\n\nText.\n\n## Considered Options\n\n- A\n- B\n\n## Decision Outcome\n\nChosen option: A.\n'
+  printf '# Use alpha for storage\n\n%s' "$_skeleton" > "$repo/docs/adr/0005_old.md"; commit_all add
+  local _base; _base=$(head_sha)
+  git -C "$repo" rm -q docs/adr/0005_old.md
+  mkdir -p "$repo/docs/adr"
+  printf '# Adopt beta for the queue\n\n%s' "$_skeleton" > "$repo/docs/adr/0005_new.md"; commit_all swap
+  run_step "$_base"
+  [ "$status" -ne 0 ]
+  [[ $output == *"0005_new.md"* ]]
 }

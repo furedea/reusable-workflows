@@ -259,7 +259,7 @@ The checks run in this order, and the job fails at the first one that fails:
         ADR that this one replaced;
     - on a pull request, an ADR that the pull request adds does not use a number that any ADR file in
         `<adr-dir>` ever had in the history of the base commit, so the number of a deleted ADR is never reused. Only a
-        rename that git detects and that keeps the number is exempt; deleting an ADR and adding an unrelated one with its
+        rename that git detects at 90% similarity or more and that keeps the number is exempt; deleting an ADR and adding another with its
         number is a reuse, and so is a rename edited so much that git no longer sees it as one. The whole history is
         followed, including merged side branches. This check is skipped on push events.
 

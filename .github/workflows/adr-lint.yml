@@ -89,16 +89,23 @@ jobs:
       # The tests extract this step by name (tests/adr-lint/check_files.bats); keep the name.
       - name: Check ADR files
         run: |
-          # Git prints repo-root-relative paths, so reduce ADR_DIR to that form: no ./, //, trailing / or workspace prefix,
-          # and "." for the repository root.
-          dir=${ADR_DIR#"$PWD"/}
-          [[ $dir == "$PWD" ]] && dir=.
-          while [[ $dir == ./* || $dir == *//* || $dir == */ ]]; do
-            dir=${dir#./}
-            dir=${dir//\/\//\/}
-            dir=${dir%/}
-          done
-          dir=${dir:-.}
+          # Git prints repo-root-relative paths, so reduce ADR_DIR to that form: no ., .. or empty components, no
+          # workspace prefix, and "." for the repository root.
+          normalize_dir() {
+            local part
+            local -a parts out=()
+            IFS=/ read -ra parts <<< "$1"
+            for part in "${parts[@]}"; do
+              case $part in
+                '' | .) ;;
+                ..) ((${#out[@]} == 0)) || unset 'out[-1]' ;;
+                *) out+=("$part") ;;
+              esac
+            done
+            local IFS=/
+            echo "${out[*]:-.}"
+          }
+          dir=$(normalize_dir "${ADR_DIR#"$PWD"/}")
           dir_prefix=$dir/
           [[ $dir == . ]] && dir_prefix=
           status=0
@@ -139,7 +146,8 @@ jobs:
 
           # A number that any ADR ever had in the history of the base commit is taken, even when its file was deleted
           # (--full-history also follows a side branch that added and deleted an ADR before it was merged). A rename that
-          # keeps the number is not a reuse; a deletion together with an addition of unrelated content is.
+          # keeps the number is not a reuse, with a high similarity threshold so that an ADR sharing only the MADR skeleton with the
+          # deleted one is not taken for it; a deletion together with an addition of other content is.
           if [[ -n $BASE_SHA ]]; then
             declare -A number_used_in_history=()
             while IFS= read -r path; do
@@ -157,7 +165,7 @@ jobs:
               if [[ -n ${number_used_in_history[$number]:-} ]]; then
                 fail "$path" "ADR number $number was used by an ADR in the history of the base commit; a deleted number is never reused. Use the next unused number."
               fi
-            done < <(git -c core.quotePath=false diff -M --name-status --diff-filter=AR "$BASE_SHA" HEAD -- "$dir")
+            done < <(git -c core.quotePath=false diff -M90% --name-status --diff-filter=AR "$BASE_SHA" HEAD -- "$dir")
           fi
 
           exit "$status"
