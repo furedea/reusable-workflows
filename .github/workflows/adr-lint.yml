@@ -89,25 +89,11 @@ jobs:
       # The tests extract this step by name (tests/adr-lint/check_files.bats); keep the name.
       - name: Check ADR files
         run: |
-          # Git prints repo-root-relative paths, so reduce ADR_DIR to that form: no ., .. or empty components, no
-          # workspace prefix, and "." for the repository root.
-          normalize_dir() {
-            local part
-            local -a parts out=()
-            IFS=/ read -ra parts <<< "$1"
-            for part in "${parts[@]}"; do
-              case $part in
-                '' | .) ;;
-                ..) ((${#out[@]} == 0)) || unset 'out[-1]' ;;
-                *) out+=("$part") ;;
-              esac
-            done
-            local IFS=/
-            echo "${out[*]:-.}"
-          }
-          dir=$(normalize_dir "${ADR_DIR#"$PWD"/}")
-          dir_prefix=$dir/
-          [[ $dir == . ]] && dir_prefix=
+          # Git prints repo-root-relative paths, so ADR_DIR must already be one in canonical form.
+          if [[ -z $ADR_DIR || $ADR_DIR == /* || $ADR_DIR == */ || $ADR_DIR == *//* || /$ADR_DIR/ == */./* || /$ADR_DIR/ == */../* ]]; then
+            echo "::error::adr-dir '$ADR_DIR' must be a canonical repository-relative path such as docs/adr: not empty or absolute, no ./ or ../ component, no //, no trailing /."
+            exit 1
+          fi
           status=0
           declare -A first_file_of_number=()
 
@@ -117,7 +103,7 @@ jobs:
           }
 
           shopt -s nullglob
-          for file in "$dir"/*.md; do
+          for file in "$ADR_DIR"/*.md; do
             name=${file##*/}
             [[ $name == README.md ]] && continue
 
@@ -140,8 +126,8 @@ jobs:
 
           # The number of an ADR path directly in the directory, or nothing.
           adr_number_of() {
-            local name=${1#"$dir_prefix"}
-            [[ $1 == "$dir_prefix"* && $name =~ ^([0-9]{4})_[^/]*\.md$ ]] && echo "${BASH_REMATCH[1]}"
+            local name=${1#"$ADR_DIR"/}
+            [[ $1 == "$ADR_DIR"/* && $name =~ ^([0-9]{4})_[^/]*\.md$ ]] && echo "${BASH_REMATCH[1]}"
           }
 
           # A number that any ADR ever had in the history of the base commit is taken, even when its file was deleted
@@ -152,7 +138,7 @@ jobs:
             declare -A number_used_in_history=()
             while IFS= read -r path; do
               number=$(adr_number_of "$path") && number_used_in_history[$number]=1
-            done < <(git -c core.quotePath=false log "$BASE_SHA" --full-history --no-renames --name-only --format= -- "$dir")
+            done < <(git -c core.quotePath=false log "$BASE_SHA" --full-history --no-renames --name-only --format= -- "$ADR_DIR")
 
             while IFS=$'\t' read -r kind first second; do
               case $kind in
@@ -165,7 +151,7 @@ jobs:
               if [[ -n ${number_used_in_history[$number]:-} ]]; then
                 fail "$path" "ADR number $number was used by an ADR in the history of the base commit; a deleted number is never reused. Use the next unused number."
               fi
-            done < <(git -c core.quotePath=false diff -M90% --name-status --diff-filter=AR "$BASE_SHA" HEAD -- "$dir")
+            done < <(git -c core.quotePath=false diff -M90% --name-status --diff-filter=AR "$BASE_SHA" HEAD -- "$ADR_DIR")
           fi
 
           exit "$status"

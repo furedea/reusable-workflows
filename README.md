@@ -278,8 +278,12 @@ jobs:
 
 | Input       | Default    | Meaning                                                                     |
 | ----------- | ---------- | --------------------------------------------------------------------------- |
-| `adr-dir`   | `docs/adr` | Directory of the ADRs, relative to the repository root                      |
+| `adr-dir`   | `docs/adr` | Directory of the ADRs: a canonical repository-relative path (see below)     |
 | `madr-from` | `1`        | Number of the first ADR checked for the MADR headings; `1` checks every ADR |
+
+`adr-dir` must be a canonical repository-relative path, the form that git prints: not empty or absolute, no `.` or
+`..` component (so no `./docs/adr` and not `.` for the repository root), no `//` and no trailing `/`. The file check
+fails with an error on any other spelling, instead of normalizing it.
 
 Add `adr-lint` to `all-green`'s `needs`. The job needs no checkout of this repository and depends on no other
 repository: the markdownlint settings come from the caller. On pull requests the job fetches the full history to find

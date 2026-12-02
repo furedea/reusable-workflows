@@ -26,7 +26,7 @@ head_sha() { git -C "$repo" rev-parse HEAD; }
 # run_step <BASE_SHA> [ADR_DIR]: sets $status and $output
 run_step() {
   cd "$repo" || return
-  ADR_DIR=${2:-docs/adr} BASE_SHA=${1:-} run bash -e -o pipefail "$BATS_TEST_TMPDIR/step.sh"
+  ADR_DIR=${2-docs/adr} BASE_SHA=${1:-} run bash -e -o pipefail "$BATS_TEST_TMPDIR/step.sh"
 }
 
 @test "valid ADRs and README pass" {
@@ -139,17 +139,20 @@ run_step() {
   [[ $output == *"0002_current.md"* ]]
 }
 
-@test "reuse is detected whatever way adr-dir is written" {
-  write_adr 0001_first.md; write_adr 0002_old.md; commit_all add
-  git -C "$repo" rm -q docs/adr/0002_old.md; commit_all "delete 0002"
-  local _base; _base=$(head_sha)
-  write_adr 0002_reused.md; commit_all "reuse 0002"
+@test "a non-canonical adr-dir is rejected" {
+  write_adr 0001_first.md
   local _adr_dir
-  for _adr_dir in ./docs/adr docs//adr docs/adr/ docs/./adr docs/x/../adr "$repo/docs/adr"; do
-    run_step "$_base" "$_adr_dir"
+  for _adr_dir in ./docs/adr docs//adr docs/adr/ docs/./adr docs/x/../adr ../adr . .. "$repo/docs/adr" ""; do
+    run_step "" "$_adr_dir"
     [ "$status" -ne 0 ]
-    [[ $output == *"0002_reused.md"* ]]
+    [[ $output == *"canonical repository-relative path"* ]]
   done
+}
+
+@test "the canonical adr-dir docs/adr is accepted" {
+  write_adr 0001_first.md
+  run_step "" docs/adr
+  [ "$status" -eq 0 ]
 }
 
 @test "a directory name with regex metacharacters is matched literally" {
@@ -187,16 +190,6 @@ run_step() {
   run_step "$_base"
   [ "$status" -ne 0 ]
   [[ $output == *"0002_again.md"* ]]
-}
-
-@test "ADRs at the repository root are checked with adr-dir ." {
-  printf '# T\n' > "$repo/0001_old.md"; printf '# T\n' > "$repo/0002_keep.md"; commit_all add
-  git -C "$repo" rm -q 0001_old.md; commit_all delete
-  local _base; _base=$(head_sha)
-  printf '# T\n' > "$repo/0001_reused.md"; commit_all reuse
-  run_step "$_base" .
-  [ "$status" -ne 0 ]
-  [[ $output == *"0001_reused.md"* ]]
 }
 
 @test "a replacement ADR that shares the MADR skeleton with the deleted one is a reuse" {
