@@ -35,6 +35,15 @@ jobs:
       MADR_FROM: ${{ inputs.madr-from }}
       BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
     steps:
+      # Every later step uses ADR_DIR, and git prints repo-root-relative paths, so it must be one in canonical form.
+      # The tests extract this step by name (tests/adr-lint/check_files.bats); keep the name.
+      - name: Validate adr-dir
+        run: |
+          if [[ -z $ADR_DIR || $ADR_DIR == /* || $ADR_DIR == */ || $ADR_DIR == *//* || /$ADR_DIR/ == */./* || /$ADR_DIR/ == */../* ]]; then
+            echo "::error::adr-dir '$ADR_DIR' must be a canonical repository-relative path such as docs/adr: not empty or absolute, no ./ or ../ component, no //, no trailing /."
+            exit 1
+          fi
+
       # The full history gives the ADR file check the history of the base commit of a pull request.
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,11 +98,6 @@ jobs:
       # The tests extract this step by name (tests/adr-lint/check_files.bats); keep the name.
       - name: Check ADR files
         run: |
-          # Git prints repo-root-relative paths, so ADR_DIR must already be one in canonical form.
-          if [[ -z $ADR_DIR || $ADR_DIR == /* || $ADR_DIR == */ || $ADR_DIR == *//* || /$ADR_DIR/ == */./* || /$ADR_DIR/ == */../* ]]; then
-            echo "::error::adr-dir '$ADR_DIR' must be a canonical repository-relative path such as docs/adr: not empty or absolute, no ./ or ../ component, no //, no trailing /."
-            exit 1
-          fi
           status=0
           declare -A first_file_of_number=()
 
