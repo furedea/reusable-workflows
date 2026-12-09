@@ -65,6 +65,22 @@ with_undetected() {
   [[ $output == *"and 5 more"* ]]
 }
 
+@test "a long mutant is cut to 120 characters" {
+  with_undetected 1 "$(printf 'x%.0s' {1..300})"
+  render full typescript
+  [[ $output == *"src/a.ts:1:1 $(printf 'x%.0s' {1..120})… (Survived)"* ]]
+  [[ $output != *"$(printf 'x%.0s' {1..121})"* ]]
+}
+
+@test "the body stays under GitHub's limit of 65536 characters with 200 long mutants in long paths" {
+  with_undetected 205 "$(printf 'x%.0s' {1..300})"
+  jq --arg dir "$(printf 'd%.0s' {1..300})" '.undetected[].file |= "\($dir)/a.ts"' result.json >tmp.json
+  mv tmp.json result.json
+  TOOL_STATUS=4 render full typescript
+  [ "${#output}" -lt 65536 ]
+  [[ $output == *"more."* ]]
+}
+
 @test "the code fence is longer than any backtick run in the list" {
   with_undetected 1 'StringLiteral: ```'
   render full typescript

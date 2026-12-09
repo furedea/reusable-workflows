@@ -9,6 +9,9 @@ set -euo pipefail
 
 readonly RESULT=$1
 readonly MAX_LISTED=200
+readonly MAX_MUTANT_LENGTH=120
+# GitHub rejects an Issue or comment body longer than 65536 characters; the rest of the body is far shorter.
+readonly MAX_LISTING_LENGTH=50000
 
 function tool_name() {
   case "$LANGUAGE" in
@@ -51,20 +54,23 @@ function print_counts() {
 }
 
 function print_undetected() {
-  local _total _listing _fence
+  local _total _listing _listed _fence
   _total=$(jq '.undetected | length' "$RESULT")
   if ((_total == 0)); then
     echo "No undetected mutants."
     return
   fi
-  _listing=$(jq -r --argjson max "$MAX_LISTED" \
-    '.undetected[:$max][] | "\(.file):\(.line):\(.column) \(.mutant) (\(.status))"' "$RESULT")
+  _listing=$(jq -r --argjson max "$MAX_LISTED" --argjson width "$MAX_MUTANT_LENGTH" --argjson budget "$MAX_LISTING_LENGTH" '
+    def cut: if length > $width then .[:$width] + "…" else . end;
+    foreach (.undetected[:$max][] | "\(.file):\(.line):\(.column) \(.mutant | cut) (\(.status))") as $line
+      (0; . + ($line | length) + 1; select(. <= $budget) | $line)' "$RESULT")
+  _listed=$(grep -c '' <<<"$_listing" || true)
   # A fence longer than any run of backticks in the listing, so that no mutant can close it.
   _fence=$(grep -o '`*' <<<"$_listing" | awk 'length > max { max = length } END { n = max < 3 ? 3 : max + 1;
     while (n-- > 0) printf "`" }')
   printf '%stext\n%s\n%s\n' "$_fence" "$_listing" "$_fence"
-  if ((_total > MAX_LISTED)); then
-    printf '\n…and %d more.\n' "$((_total - MAX_LISTED))"
+  if ((_total > _listed)); then
+    printf '\n…and %d more.\n' "$((_total - _listed))"
   fi
 }
 
