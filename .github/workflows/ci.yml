@@ -19,19 +19,14 @@ defaults:
 jobs:
   # actionlint does not support the $/ self-repository syntax yet (rhysd/actionlint#711). Once it does,
   # switch these calls to $/ and drop the zizmor suppressions (furedea/reusable-workflows#10).
-  gha-lint:
-    uses: ./.github/workflows/gha-lint.yml # zizmor: ignore[self-repository]
+  gha-audit:
+    uses: ./.github/workflows/gha-audit.yml # zizmor: ignore[self-repository]
     permissions:
       actions: read
       contents: read
 
   dependency-review:
     uses: ./.github/workflows/dependency-review.yml # zizmor: ignore[self-repository]
-    permissions:
-      contents: read
-
-  nix-lint:
-    uses: ./.github/workflows/nix-lint.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
 
@@ -120,9 +115,8 @@ jobs:
   all-green:
     if: always()
     needs:
-      - gha-lint
+      - gha-audit
       - dependency-review
-      - nix-lint
       - nix-check
       - nix-setup
       - adr-lint
