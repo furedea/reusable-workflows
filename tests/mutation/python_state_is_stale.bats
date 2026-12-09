@@ -24,13 +24,33 @@ decide() {
 }
 
 @test "a changed conftest.py makes the state stale" {
-  decide $'M\ttests/unit/conftest.py'
-  [ "$status" -eq 0 ]
+  for conftest in conftest.py tests/unit/conftest.py; do
+    decide $'M\t'"$conftest"
+    [ "$status" -eq 0 ] || {
+      echo "$conftest kept the state"
+      return 1
+    }
+  done
 }
 
 @test "a changed non-Python file such as the lock file makes the state stale" {
   decide $'M\tuv.lock'
   [ "$status" -eq 0 ]
+}
+
+@test "a changed helper module in a test directory makes the state stale" {
+  for helper in tests/helpers.py tests/unit/fixtures/data.py test/support.py; do
+    decide $'M\t'"$helper"
+    [ "$status" -eq 0 ] || {
+      echo "$helper kept the state"
+      return 1
+    }
+  done
+}
+
+@test "changed test files in a test directory keep the state" {
+  decide $'M\ttests/unit/test_a.py\nM\ttests/b_test.py'
+  [ "$status" -eq 1 ]
 }
 
 @test "changed documentation keeps the state" {

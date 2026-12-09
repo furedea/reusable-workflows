@@ -9,6 +9,22 @@ set -euo pipefail
 
 readonly STRYKER_INCREMENTAL_FILE=reports/stryker-incremental.json
 
+# The nearest directory at or above the current one, within the repository, whose Cargo.toml declares a workspace, or
+# the current directory. cargo-mutants reads the paths of --in-diff relative to the workspace root.
+function cargo_workspace_root() {
+  local _top _dir=$PWD
+  _top=$(git rev-parse --show-toplevel)
+  while true; do
+    if grep -qs '^\[workspace\]' "$_dir/Cargo.toml"; then
+      echo "$_dir"
+      return
+    fi
+    [[ $_dir != "$_top" && $_dir != / ]] || break
+    _dir=$(dirname "$_dir")
+  done
+  echo "$PWD"
+}
+
 case "$MODE" in
   full | diff) ;;
   *)
@@ -36,7 +52,7 @@ case "$LANGUAGE" in
   rust)
     diff_args=()
     if [[ $MODE == diff ]]; then
-      git diff --relative "$BASE_REF" HEAD >"$OUTPUT_DIR/pr.diff"
+      git -C "$(cargo_workspace_root)" diff --relative "$BASE_REF" HEAD >"$OUTPUT_DIR/pr.diff"
       diff_args=(--in-diff "$OUTPUT_DIR/pr.diff")
     fi
     "${prefix[@]}" cargo mutants "${diff_args[@]}" || status=$?

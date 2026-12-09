@@ -337,8 +337,10 @@ which a schedule is, saves it where every pull request can restore it.
 token of a fork's or of Dependabot's pull request cannot comment) and posts the result as one comment, which later runs update in place. A failure of the tool is reported in the comment and
 does not fail the job, and the job is not meant to be required: do not add it to `all-green`. What it mutates:
 
-- `rust` and `go`: only the lines that the pull request changes. The checkout is the merge commit, and its first parent
-    (`HEAD^1`) is the base, so the diff is the pull request's change against the current base branch.
+- `rust` and `go`: only the lines that the pull request changes. The checkout is the merge commit, and its first
+    parent (`HEAD^1`) is the base, so the diff is the pull request's change against the current base branch. For
+    `rust`, the diff names the files relative to the Cargo workspace that holds `working-directory`, as `--in-diff`
+    expects.
 - `python` and `typescript`: the tool's incremental mode on the newest state that `mutation-full.yml` saved. mutmut
     re-tests the functions whose source changed and the mutants that changed test files cover; Stryker re-tests the
     mutants in changed code and those that changed tests cover. A pull request that changes only tests is covered too.
@@ -348,7 +350,8 @@ does not fail the job, and the job is not meant to be required: do not add it to
     with `workflow_dispatch`. The job saves nothing, so a pull request cannot change the state that others restore.
     mutmut regenerates the mutants of a file only when the source file is newer than its mutants, so the job touches
     the tracked files after restoring the state. mutmut's state keeps the kills of a deleted test and the mutants of a
-    deleted source file, and by default mutmut keeps its results when `conftest.py` or a non-Python file (such as
+    deleted source file, and mutmut keeps its results when a helper module of the tests (a Python file in `tests/` or
+    `test/` that holds no tests) changes, and by default when `conftest.py` or a non-Python file (such as
     `pyproject.toml` or `uv.lock`) changes. So for `python` a pull request that deletes or renames a file, or changes
     such a file, in `working-directory` discards the state and tests every mutant, still comparing the result with
     the weekly one. Documentation that mutmut ignores, such as `*.md` and `docs/`, keeps the state. Stryker re-tests

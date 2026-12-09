@@ -35,7 +35,7 @@ function scope() {
       ;;
     *:discarded)
       echo "This pull request changes files that the weekly state of $_tool cannot follow (a deleted or renamed file," \
-        "conftest.py, or a non-Python file such as the lock file), so $_tool tested every mutant. Listed: the undetected mutants in the files that it changes, and those whose status" \
+        "conftest.py, a helper module of the tests, or a non-Python file such as the lock file), so $_tool tested every mutant. Listed: the undetected mutants in the files that it changes, and those whose status" \
         "differs from the weekly run."
       ;;
     *)

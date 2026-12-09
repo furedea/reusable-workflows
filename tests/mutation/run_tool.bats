@@ -83,6 +83,24 @@ commit_change() {
   grep -qx '+fn b() {}' "$BATS_TEST_TMPDIR/out/pr.diff"
 }
 
+@test "a diff rust run of a workspace member names the files relative to the workspace root" {
+  git init --quiet
+  git config user.email test@example.com
+  git config user.name test
+  printf '[workspace]\nmembers = ["crates/foo"]\n' >Cargo.toml
+  mkdir -p crates/foo/src
+  echo '[package]' >crates/foo/Cargo.toml
+  echo 'fn a() {}' >crates/foo/src/lib.rs
+  git add .
+  git commit --quiet -m base
+  echo 'fn b() {}' >>crates/foo/src/lib.rs
+  git commit --quiet -am change
+  cd crates/foo || return
+  run_tool rust diff
+  [ "$status" -eq 0 ]
+  grep -q '^+++ b/crates/foo/src/lib.rs$' "$BATS_TEST_TMPDIR/out/pr.diff"
+}
+
 # ============================================================
 # Exit status
 # ============================================================
