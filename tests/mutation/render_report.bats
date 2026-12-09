@@ -106,6 +106,11 @@ with_undetected() {
   [[ $output == *"No weekly result was found"* ]]
 }
 
+@test "a diff run of python whose weekly result was discarded says why every mutant was tested" {
+  BASELINE=discarded render diff python
+  [[ $output == *"deletes or renames files"*"mutmut tested every mutant"* ]]
+}
+
 @test "a diff run of typescript with a weekly result says that the result was reused" {
   BASELINE=found render diff typescript
   [[ $output == *"reused the weekly run"* ]]

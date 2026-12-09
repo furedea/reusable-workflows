@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Prints the Markdown body of the weekly Issue (MODE full) or of the pull request comment (MODE diff) from a result of
 # collect_undetected.sh or select_relevant.sh. The body starts with MARKER, by which the next run finds it again.
-# TOOL_STATUS is the status of run_tool.sh; BASELINE (`found` or `missing`) tells a diff run of python or typescript
-# whether the weekly state was restored.
+# TOOL_STATUS is the status of run_tool.sh; BASELINE (`found`, `missing` or `discarded`) tells a diff run of python or
+# typescript whether the weekly state was restored and used.
 #
 # Usage: render_report.sh <result.json>
 set -euo pipefail
@@ -32,6 +32,10 @@ function scope() {
       echo "$_tool reused the weekly run's results and re-tested the code that this pull request changes or whose" \
         "tests it changes. Listed: the undetected mutants in the files that it changes, and those whose status differs" \
         "from the weekly run."
+      ;;
+    *:discarded)
+      echo "This pull request deletes or renames files, which the weekly state of $_tool cannot follow, so $_tool" \
+        "tested every mutant. Listed: the undetected mutants in the files that this pull request changes."
       ;;
     *)
       echo "No weekly result was found in the cache, so $_tool tested every mutant. Listed: the undetected mutants in" \

@@ -40,8 +40,11 @@ concurrency:
 jobs:
   mutate:
     name: Run mutation testing
-    # Only same-repository pull requests: a fork's token cannot post the comment. The caller's other events skip it.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    # Only same-repository pull requests that Dependabot did not open: the token of a fork's or of Dependabot's pull
+    # request cannot post the comment. The caller's other events skip it.
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
@@ -114,6 +117,13 @@ jobs:
         run: |
           if [[ -z $MATCHED_KEY ]]; then
             echo "baseline=missing" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # mutmut keeps what a deleted file left in its state: the kills of a deleted test, and the mutants of a deleted
+          # source file. A pull request that deletes or renames a file therefore tests every mutant.
+          if [[ $LANGUAGE == python && -n $(git diff --name-only --diff-filter=DR --relative "$BASE_REF" HEAD) ]]; then
+            rm -rf -- mutants
+            echo "baseline=discarded" >>"$GITHUB_OUTPUT"
             exit 0
           fi
           bash "$MUTATION_SCRIPTS/collect_undetected.sh" >"$OUTPUT_DIR/baseline.json"

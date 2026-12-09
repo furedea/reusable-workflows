@@ -332,8 +332,8 @@ For `python` and `typescript` it then saves the tool's state, mutmut's `mutants/
 Actions cache under `mutation-<language>-<hash of working-directory>-<run id>-<attempt>`. A run on the default branch,
 which a schedule is, saves it where every pull request can restore it.
 
-**`mutation-diff.yml`** runs only for `pull_request` events of the same repository (a fork's token cannot comment) and
-posts the result as one comment, which later runs update in place. A failure of the tool is reported in the comment and
+**`mutation-diff.yml`** runs only for `pull_request` events of the same repository that Dependabot did not open (the
+token of a fork's or of Dependabot's pull request cannot comment) and posts the result as one comment, which later runs update in place. A failure of the tool is reported in the comment and
 does not fail the job, and the job is not meant to be required: do not add it to `all-green`. What it mutates:
 
 - `rust` and `go`: only the lines that the pull request changes. The checkout is the merge commit, and its first parent
@@ -346,7 +346,9 @@ does not fail the job, and the job is not meant to be required: do not add it to
     state, the tool tests every mutant, which can take long; raise `timeout-minutes` or run `mutation-full.yml` once
     with `workflow_dispatch`. The job saves nothing, so a pull request cannot change the state that others restore.
     mutmut regenerates the mutants of a file only when the source file is newer than its mutants, so the job touches
-    the tracked files after restoring the state.
+    the tracked files after restoring the state. mutmut's state keeps the kills of a deleted test and the mutants of a
+    deleted source file, so for `python` a pull request that deletes or renames a file in `working-directory`
+    discards the state and tests every mutant. Stryker re-tests the mutants that a deleted test killed.
 
 The pull request's code runs only in the `mutate` job, which has `contents: read`. The job that posts runs only this
 repository's scripts, with the report as data in an environment variable.
