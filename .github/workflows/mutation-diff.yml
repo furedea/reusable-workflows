@@ -120,10 +120,10 @@ jobs:
             exit 0
           fi
           bash "$MUTATION_SCRIPTS/collect_undetected.sh" >"$OUTPUT_DIR/baseline.json"
-          # mutmut keeps what a deleted file left in its state: the kills of a deleted test, and the mutants of a deleted
-          # source file. A pull request that deletes or renames a file therefore tests every mutant, still compared with
-          # the weekly result.
-          if [[ $LANGUAGE == python && -n $(git diff --name-only --diff-filter=DR --relative "$BASE_REF" HEAD) ]]; then
+          # mutmut keeps cached results that some changes make stale (see python_state_is_stale.sh). Such a pull request
+          # tests every mutant, still compared with the weekly result.
+          git diff --name-status --relative "$BASE_REF" HEAD >"$OUTPUT_DIR/changes.txt"
+          if [[ $LANGUAGE == python ]] && bash "$MUTATION_SCRIPTS/python_state_is_stale.sh" <"$OUTPUT_DIR/changes.txt"; then
             rm -rf -- mutants
             echo "baseline=discarded" >>"$GITHUB_OUTPUT"
             exit 0

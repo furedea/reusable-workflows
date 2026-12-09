@@ -348,8 +348,11 @@ does not fail the job, and the job is not meant to be required: do not add it to
     with `workflow_dispatch`. The job saves nothing, so a pull request cannot change the state that others restore.
     mutmut regenerates the mutants of a file only when the source file is newer than its mutants, so the job touches
     the tracked files after restoring the state. mutmut's state keeps the kills of a deleted test and the mutants of a
-    deleted source file, so for `python` a pull request that deletes or renames a file in `working-directory`
-    discards the state and tests every mutant, still comparing the result with the weekly one. Stryker re-tests the mutants that a deleted test killed.
+    deleted source file, and by default mutmut keeps its results when `conftest.py` or a non-Python file (such as
+    `pyproject.toml` or `uv.lock`) changes. So for `python` a pull request that deletes or renames a file, or changes
+    such a file, in `working-directory` discards the state and tests every mutant, still comparing the result with
+    the weekly one. Documentation that mutmut ignores, such as `*.md` and `docs/`, keeps the state. Stryker re-tests
+    the mutants that a deleted test killed.
 
 The pull request's code runs only in the `mutate` job, which has `contents: read`. The job that posts runs only this
 repository's scripts, with the report as data in an environment variable.

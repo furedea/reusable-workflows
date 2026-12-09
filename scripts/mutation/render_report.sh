@@ -34,8 +34,8 @@ function scope() {
         "from the weekly run."
       ;;
     *:discarded)
-      echo "This pull request deletes or renames files, which the weekly state of $_tool cannot follow, so $_tool" \
-        "tested every mutant. Listed: the undetected mutants in the files that it changes, and those whose status" \
+      echo "This pull request changes files that the weekly state of $_tool cannot follow (a deleted or renamed file," \
+        "conftest.py, or a non-Python file such as the lock file), so $_tool tested every mutant. Listed: the undetected mutants in the files that it changes, and those whose status" \
         "differs from the weekly run."
       ;;
     *)
