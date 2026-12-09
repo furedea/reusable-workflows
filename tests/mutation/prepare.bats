@@ -12,6 +12,11 @@ output_value() {
   sed -n "s/^$1=//p" "$BATS_TEST_TMPDIR/output"
 }
 
+cache_key_prefix() {
+  run_prepare "$1" "$2"
+  output_value cache-key-prefix
+}
+
 @test "the state of python is mutmut's mutants directory" {
   run_prepare python .
   [ "$status" -eq 0 ]
@@ -36,23 +41,12 @@ output_value() {
 }
 
 @test "the cache key prefix names the language and depends on the working directory" {
-  run_prepare python .
-  local _root_prefix
-  _root_prefix=$(output_value cache-key-prefix)
-  run_prepare python sub
-  local _sub_prefix
-  _sub_prefix=$(output_value cache-key-prefix)
-
-  [[ $_root_prefix == mutation-python-*- ]]
-  [ "$_root_prefix" != "$_sub_prefix" ]
+  [[ $(cache_key_prefix python .) == mutation-python-*- ]]
+  [ "$(cache_key_prefix python .)" != "$(cache_key_prefix python sub)" ]
 }
 
 @test "the cache key prefix is the same for the same working directory" {
-  run_prepare typescript web
-  local _first
-  _first=$(output_value cache-key-prefix)
-  run_prepare typescript web
-  [ "$(output_value cache-key-prefix)" = "$_first" ]
+  [ "$(cache_key_prefix typescript web)" = "$(cache_key_prefix typescript web)" ]
 }
 
 @test "an unknown language fails" {
