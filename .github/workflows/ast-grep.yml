@@ -24,7 +24,8 @@ jobs:
       contents: read
       pull-requests: read # reviewdog fetches the diff of the pull request
     env:
-      # nixos-unstable revision that provides reviewdog, the one of nix-lint.yml and gha-lint.yml; Renovate updates it.
+      # nixos-unstable revision that provides reviewdog, the one of adr-lint.yml and ci.yml; Renovate updates them
+      # together.
       # ast-grep is not pinned here: it comes from the nixpkgs of agent-config's flake.lock at `agent-config-ref`, so
       # that CI runs the ast-grep that the agent hooks run.
       NIXPKGS_REV: f9a75f41be3a74eab55d3a7679d34ad6cc0da977

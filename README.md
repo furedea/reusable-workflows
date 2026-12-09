@@ -9,9 +9,8 @@ Shared workflows, called from the `ci.yml` of other repositories (each has a sec
 - `ast-grep.yml`
 - `claude-review.yml`
 - `codex-review.yml`
-- `gha-lint.yml`
+- `gha-audit.yml`
 - `dependency-review.yml`
-- `nix-lint.yml`
 - `nix-check.yml`
 - `adr-lint.yml`
 - `release-pr.yml`
@@ -27,6 +26,19 @@ Workflows for this repository only, not meant to be called from elsewhere:
 
 Workflow file names use kebab-case, as GitHub Actions and release-please-action do (`ls-lint` enforces it).
 
+## Linting and formatting in a calling repository
+
+Formatters and the linters that need no project dependencies run in each repository's own treefmt, built from the
+modules of [furedea/treefmt-config](https://github.com/furedea/treefmt-config) with the repository's `flake.lock`
+nixpkgs. `nix-check.yml` runs them in CI by building the flake's `checks.formatting`, and prek runs them on
+pre-commit. The `base` module carries the tools that every repository needs: nixfmt, statix, deadnix, ls-lint,
+actionlint and zizmor's offline audits. No workflow of this repository runs them; `gha-audit.yml` runs only zizmor's
+online audits.
+
+This repository uses the same setup: `flake.nix` builds treefmt from the `base`, `docs` and `shell` modules, and
+`prek.toml` runs `treefmt --fail-on-change --no-cache` on pre-commit and commitlint on commit-msg. The dev shell
+installs the hooks with `prek install`.
+
 ## Calling a shared workflow
 
 Call a shared workflow from another repository with a full commit SHA and the release tag as the comment:
@@ -39,7 +51,7 @@ release-please tags every release of this repository as `vX.Y.Z`, and Renovate o
 caller that moves the pinned SHA and the comment to the new release.
 
 Do not write `# main` in the comment. zizmor's `ref-version-mismatch` audit fails when the SHA is no longer the
-commit that the comment names, so every time `main` moves, the `gha-lint` of every caller would break. A release
+commit that the comment names, so every time `main` moves, the `gha-audit` of every caller would break. A release
 tag does not move, so nothing happens in the callers until the next release.
 
 Releases are made by `release-please.yml`: on every push to `main` it opens or updates a release PR from the
@@ -91,8 +103,8 @@ release of this repository carries new rules; pass `agent-config-ref` to pin a d
 ast-grep is not pinned in this workflow: it is installed with
 `nix run --inputs-from github:furedea/agent-config/<agent-config-ref> nixpkgs#ast-grep`, which resolves nixpkgs from
 agent-config's `flake.lock` at that commit, so `agent-config-ref` is the only pin and CI runs the ast-grep that the
-agent hooks run. reviewdog comes from the `NIXPKGS_REV` of the workflow, the nixpkgs revision that `nix-lint.yml` and
-`gha-lint.yml` use; Renovate moves the revision in the three files together.
+agent hooks run. reviewdog comes from the `NIXPKGS_REV` of the workflow, the nixpkgs revision that `adr-lint.yml` and
+`ci.yml` use; Renovate moves the revision in the three files together.
 
 The scan is `ast-grep scan --format sarif | reviewdog -f=sarif -reporter=github-pr-annotations -filter-mode=added
 -fail-level=error`, the way reviewdog documents its use in GitHub Actions: it fetches the diff of the pull request
@@ -163,20 +175,22 @@ Add `codex-review` to `all-green`'s `needs`. The caller needs the repository sec
 fine-grained token of the owner with only Pull requests read and write. In the Codex settings, keep the
 repository's automatic review on "Follow personal preferences".
 
-## gha-lint.yml
+## gha-audit.yml
 
-Lints the workflows with actionlint (with shellcheck and pyflakes) and zizmor. It takes no inputs.
+Audits the workflows with zizmor, including its online audits, which query GitHub (for example `ref-version-mismatch`
+and `known-vulnerable-actions`). It takes no inputs. actionlint and zizmor's offline audits are not run here: they run
+in the caller's treefmt (see "Linting and formatting in a calling repository").
 
 ```yaml
 jobs:
-    gha-lint:
-        uses: furedea/reusable-workflows/.github/workflows/gha-lint.yml@<full-commit-sha> # <ref>
+    gha-audit:
+        uses: furedea/reusable-workflows/.github/workflows/gha-audit.yml@<full-commit-sha> # <ref>
         permissions:
             actions: read
             contents: read
 ```
 
-Add `gha-lint` to `all-green`'s `needs`.
+Add `gha-audit` to `all-green`'s `needs`.
 
 ## dependency-review.yml
 
@@ -195,20 +209,6 @@ jobs:
 ```
 
 Add `dependency-review` to `all-green`'s `needs`.
-
-## nix-lint.yml
-
-Checks Nix files with nixfmt (tracked `*.nix` files), statix, and deadnix (`--fail`).
-
-```yaml
-jobs:
-    nix-lint:
-        uses: furedea/reusable-workflows/.github/workflows/nix-lint.yml@<full-commit-sha> # <ref>
-        permissions:
-            contents: read
-```
-
-Add `nix-lint` to `all-green`'s `needs`.
 
 ## nix-check.yml
 
@@ -295,12 +295,13 @@ the numbers that the base commit has used.
 
 `ci.yml` calls `adr-lint.yml` on the conforming fixtures in `tests/adr-lint/fixtures`, which proves that the workflow
 runs end to end, and runs the bats tests in `tests/adr-lint`, which run the scripts of `scripts/adr-lint` on generated
-repositories: a passing and a failing case for each condition above. Its `shell-lint` job runs shellcheck and shfmt on
-the scripts.
+repositories: a passing and a failing case for each condition above. Its `nix-check` job runs shellcheck and shfmt on
+the scripts through the flake's treefmt (`checks.formatting`).
 
 `.github/actionlint.yaml` ignores actionlint's "property is not defined" error for `job.workflow_repository` and
-`job.workflow_sha` in `adr-lint.yml`: actionlint 1.7.12 does not know these documented properties
-(rhysd/actionlint#707, #757). Remove the file once actionlint does.
+`job.workflow_sha` in `adr-lint.yml`: actionlint 1.7.12, which this repository's treefmt runs from the nixpkgs of
+`flake.lock`, does not know these documented properties (rhysd/actionlint#707, #757). Remove the file once actionlint
+does.
 
 ## release-pr.yml and release-publish.yml
 
@@ -416,9 +417,9 @@ must be installed on the repository with Contents, Issues and Pull requests perm
 
 ## nix-setup (composite action)
 
-`.github/actions/nix-setup` installs Nix (`install-nix-action`, the same pinned SHA as `nix-check.yml` and
-`nix-lint.yml`) and restores the Nix store cache (`cache-nix-action`). Use it in a job that runs the repository's
-tools from its flake dev shell, so that CI and a local shell use the versions in `flake.lock`.
+`.github/actions/nix-setup` installs Nix (`install-nix-action`, the same pinned SHA as `nix-check.yml`) and restores
+the Nix store cache (`cache-nix-action`). Use it in a job that runs the repository's tools from its flake dev shell, so
+that CI and a local shell use the versions in `flake.lock`.
 
 The cache key is `<key-prefix>-<runner.os>-<runner.arch>-<hash of every .nix file and every flake.lock>`, so a change to a
 file that `flake.nix` imports also changes the key (the action saves only when the exact key is absent). On a miss, the
@@ -458,24 +459,25 @@ jobs:
 Pin the action to a full commit SHA like the workflows. The dev shell must exist for the runner's system
 (`x86_64-linux`).
 
-`nix-check.yml` and `nix-lint.yml` do not use it: a reusable workflow resolves `./.github/actions/...` in the
-caller's repository, and a pinned `furedea/reusable-workflows/...@<sha>` cannot name its own release.
+`nix-check.yml` does not use it: a reusable workflow resolves `./.github/actions/...` in the caller's repository, and
+a pinned `furedea/reusable-workflows/...@<sha>` cannot name its own release.
 
 ## Pinned tool versions
 
 Every tool these workflows run is pinned so that its content cannot change, not only its version string.
 Renovate updates each pin through the `customManagers` in `renovate.json`:
 
-- `nix-lint.yml`, `gha-lint.yml`, `ast-grep.yml` (reviewdog only), `adr-lint.yml` and `ci.yml` (bats): one nixpkgs revision in the job env
-    `NIXPKGS_REV` (the same value in all five files). It provides nixfmt, statix, deadnix, actionlint, markdownlint-cli2, lychee and bats, and a nixpkgs revision fixes every input by hash.
-    The nixpkgs actionlint bundles shellcheck and pyflakes. It is run with `nix run` from this revision instead of
-    a release asset download, because a release asset is not checksum-verified and can be replaced. Renovate moves
-    the revision in all five files to the head of `nixos-unstable` in one pull request.
-- `gha-lint.yml`: zizmor `version: 1.32.0`. The pinned SHA of `zizmor-action` carries a lockfile with hashes, so
+- `ast-grep.yml` (reviewdog only), `adr-lint.yml` and `ci.yml` (bats): one nixpkgs revision in the job env
+    `NIXPKGS_REV` (the same value in all three files). It provides reviewdog, markdownlint-cli2, lychee and bats, and
+    a nixpkgs revision fixes every input by hash. The tools are run with `nix run` from this revision instead of a
+    release asset download, because a release asset is not checksum-verified and can be replaced. Renovate moves the
+    revision in all three files to the head of `nixos-unstable` in one pull request.
+- `gha-audit.yml`: zizmor `version: 1.32.0`. The pinned SHA of `zizmor-action` carries a lockfile with hashes, so
     this version fixes the content of zizmor as well.
 - Nix and the Claude CLI are pinned by the SHA of the action that installs them (`install-nix-action` v31.11.3
     installs Nix 2.35.4, `claude-code-action` v1.0.268 installs Claude CLI 2.1.318). They move up together with the
     action when Renovate updates it.
 - `runs-on: ubuntu-24.04` in every workflow instead of `ubuntu-latest`. GitHub provides the two newest Ubuntu
     LTS releases, and its `ubuntu-latest` migration notice advises pinning 24.04. `ubuntu-26.04` is not used because
-    the pinned actionlint 1.7.12 does not know the label (furedea/reusable-workflows#17).
+    actionlint 1.7.12, the version in the nixpkgs of the callers' and this repository's `flake.lock`, does not know
+    the label (furedea/reusable-workflows#17).

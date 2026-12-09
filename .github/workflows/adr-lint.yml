@@ -28,8 +28,8 @@ jobs:
     permissions:
       contents: read
     env:
-      # nixos-unstable revision that provides markdownlint-cli2 and lychee, the one of nix-lint.yml and gha-lint.yml;
-      # Renovate updates it.
+      # nixos-unstable revision that provides markdownlint-cli2 and lychee, the one of ast-grep.yml and ci.yml;
+      # Renovate updates them together.
       NIXPKGS_REV: f9a75f41be3a74eab55d3a7679d34ad6cc0da977
       SCRIPTS_CHECKOUT: .adr-lint-scripts
       ADR_LINT_SCRIPTS: .adr-lint-scripts/scripts/adr-lint
