@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/furedea/reusable-workflows/compare/v2.0.0...v3.0.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* drop nix-lint.yml and narrow gha-lint.yml to gha-audit.yml ([#41](https://github.com/furedea/reusable-workflows/issues/41))
+
+### Features
+
+* drop nix-lint.yml and narrow gha-lint.yml to gha-audit.yml ([#41](https://github.com/furedea/reusable-workflows/issues/41)) ([88a305a](https://github.com/furedea/reusable-workflows/commit/88a305a9d61b85f586a9957d11f60a64c05fbf4c))
+
 ## [2.0.0](https://github.com/furedea/reusable-workflows/compare/v1.6.0...v2.0.0) (2026-12-02)
 
 
