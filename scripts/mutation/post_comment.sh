@@ -5,15 +5,15 @@ set -euo pipefail
 
 readonly BOT_LOGIN='github-actions[bot]'
 
-comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_page=100" |
+COMMENT_ID=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_page=100" |
   jq -r -s --arg marker "$MARKER" --arg bot "$BOT_LOGIN" '
     add // [] | map(select(.user.login == $bot and ((.body // "") | contains($marker))))
     | first | .id // empty')
-readonly comment_id
+readonly COMMENT_ID
 
-if [[ -n $comment_id ]]; then
-  gh api --method PATCH "repos/$GH_REPO/issues/comments/$comment_id" -F body=@- <<<"$REPORT" >/dev/null
-  echo "Updated comment $comment_id."
+if [[ -n $COMMENT_ID ]]; then
+  gh api --method PATCH "repos/$GH_REPO/issues/comments/$COMMENT_ID" -F body=@- <<<"$REPORT" >/dev/null
+  echo "Updated comment $COMMENT_ID."
 else
   gh api --method POST "repos/$GH_REPO/issues/$PR_NUMBER/comments" -F body=@- <<<"$REPORT" >/dev/null
   echo "Created a comment."

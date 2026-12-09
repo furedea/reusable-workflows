@@ -6,12 +6,12 @@ set -euo pipefail
 
 readonly BOT_LOGIN='github-actions[bot]'
 
-issue=$(gh api --paginate "repos/$GH_REPO/issues?state=all&creator=$BOT_LOGIN&per_page=100" |
+ISSUE=$(gh api --paginate "repos/$GH_REPO/issues?state=all&creator=$BOT_LOGIN&per_page=100" |
   jq -r -s --arg marker "$MARKER" '
     add // [] | map(select(.pull_request == null and ((.body // "") | contains($marker))))
     | min_by(.number) // empty | "\(.number) \(.state)"')
-readonly issue
-read -r number state <<<"${issue:-}"
+readonly ISSUE
+read -r number state <<<"${ISSUE:-}"
 
 if ((UNDETECTED > 0)); then
   if [[ -n ${number:-} ]]; then

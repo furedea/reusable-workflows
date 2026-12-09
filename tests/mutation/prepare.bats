@@ -37,22 +37,22 @@ output_value() {
 
 @test "the cache key prefix names the language and depends on the working directory" {
   run_prepare python .
-  local root_prefix
-  root_prefix=$(output_value cache-key-prefix)
+  local _root_prefix
+  _root_prefix=$(output_value cache-key-prefix)
   run_prepare python sub
-  local sub_prefix
-  sub_prefix=$(output_value cache-key-prefix)
+  local _sub_prefix
+  _sub_prefix=$(output_value cache-key-prefix)
 
-  [[ $root_prefix == mutation-python-*- ]]
-  [ "$root_prefix" != "$sub_prefix" ]
+  [[ $_root_prefix == mutation-python-*- ]]
+  [ "$_root_prefix" != "$_sub_prefix" ]
 }
 
 @test "the cache key prefix is the same for the same working directory" {
   run_prepare typescript web
-  local first
-  first=$(output_value cache-key-prefix)
+  local _first
+  _first=$(output_value cache-key-prefix)
   run_prepare typescript web
-  [ "$(output_value cache-key-prefix)" = "$first" ]
+  [ "$(output_value cache-key-prefix)" = "$_first" ]
 }
 
 @test "an unknown language fails" {
