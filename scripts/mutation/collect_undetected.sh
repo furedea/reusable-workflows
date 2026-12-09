@@ -5,10 +5,19 @@
 #   {"counts": [{"status", "count"}], "undetected": [{"file", "line", "column", "mutant", "status"}]}
 #
 # `counts` uses the tool's own status names; `undetected` lists the mutants that no test detected (survived, missed,
-# lived, or not covered by any test), sorted by position. Without a result file both lists are empty.
+# lived, or not covered by any test), sorted by position. Without a result file both lists are empty in MODE diff, where
+# an empty diff tests no mutant, and the script fails in MODE full, where it means that the tool did not run as expected.
 set -euo pipefail
 
 readonly EMPTY_RESULT='{"counts":[],"undetected":[]}'
+
+function report_no_result() {
+  if [[ $MODE == full ]]; then
+    echo "::error::The mutation tool left no result at $1 in $PWD" >&2
+    exit 1
+  fi
+  echo "$EMPTY_RESULT"
+}
 
 # The sorted shape shared by every tool, from an array of {file, line, column, mutant, status} for every mutant.
 # shellcheck disable=SC2016 # jq variables, not shell ones
@@ -23,7 +32,7 @@ readonly SHAPE='def shape($undetected_statuses):
 function collect_rust() {
   local _dir=mutants.out
   [[ -f $_dir/outcomes.json ]] || {
-    echo "$EMPTY_RESULT"
+    report_no_result "$_dir/outcomes.json"
     return
   }
   # missed.txt has one "<file>:<line>:<column>: <mutant>" per line.
@@ -39,7 +48,7 @@ function collect_rust() {
 function collect_go() {
   local _report="$OUTPUT_DIR/gremlins.json"
   [[ -f $_report ]] || {
-    echo "$EMPTY_RESULT"
+    report_no_result "$_report"
     return
   }
   jq -c "$SHAPE"'
@@ -54,7 +63,7 @@ function collect_python() {
   local -a _metas
   mapfile -t _metas < <(find mutants -name '*.meta' -type f 2>/dev/null | sort)
   ((${#_metas[@]} > 0)) || {
-    echo "$EMPTY_RESULT"
+    report_no_result "mutants/**/*.meta"
     return
   }
   jq -n -c "$SHAPE"'
@@ -80,7 +89,7 @@ function collect_python() {
 function collect_typescript() {
   local _report=reports/stryker-incremental.json
   [[ -f $_report ]] || {
-    echo "$EMPTY_RESULT"
+    report_no_result "$_report"
     return
   }
   jq -c "$SHAPE"'

@@ -35,7 +35,8 @@ function scope() {
       ;;
     *:discarded)
       echo "This pull request deletes or renames files, which the weekly state of $_tool cannot follow, so $_tool" \
-        "tested every mutant. Listed: the undetected mutants in the files that this pull request changes."
+        "tested every mutant. Listed: the undetected mutants in the files that it changes, and those whose status" \
+        "differs from the weekly run."
       ;;
     *)
       echo "No weekly result was found in the cache, so $_tool tested every mutant. Listed: the undetected mutants in" \

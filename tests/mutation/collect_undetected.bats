@@ -11,7 +11,7 @@ setup() {
 }
 
 collect() {
-  LANGUAGE=$1 OUTPUT_DIR="$BATS_TEST_TMPDIR/out" run bash "$SCRIPTS_DIR/collect_undetected.sh"
+  LANGUAGE=$1 MODE=${MODE:-diff} OUTPUT_DIR="$BATS_TEST_TMPDIR/out" run bash "$SCRIPTS_DIR/collect_undetected.sh"
 }
 
 result() {
@@ -79,11 +79,25 @@ result() {
 # No result
 # ============================================================
 
-@test "no result file gives an empty result" {
+@test "in a diff run no result file gives an empty result" {
   for language in python rust go typescript; do
     collect "$language"
     [ "$status" -eq 0 ] || return 1
     [ "$(result .)" = '{"counts":[],"undetected":[]}' ] || {
+      echo "$language: $output"
+      return 1
+    }
+  done
+}
+
+@test "in a full run no result file fails, so that the weekly Issue is not closed" {
+  for language in python rust go typescript; do
+    MODE=full collect "$language"
+    [ "$status" -eq 1 ] || {
+      echo "$language: status $status"
+      return 1
+    }
+    [[ $output == *"::error::"*"no result"* ]] || {
       echo "$language: $output"
       return 1
     }

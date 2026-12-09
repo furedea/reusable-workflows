@@ -325,7 +325,8 @@ It files the undetected mutants (survived, missed or lived, and those that no te
 that github-actions opened with the workflow's marker (`<!-- furedea/reusable-workflows mutation-full <language>
 <working-directory> -->`) in its body. A run with undetected mutants replaces its body, reopening it when it was closed,
 or opens it with the title `Surviving mutants: <language>` (and ` in <working-directory>` when that is not `.`); a run
-without any closes it. When the tool fails, the job fails and leaves the Issue and the cached state as they were.
+without any closes it. When the tool fails, or exits 0 without leaving its result file (a wrong `working-directory`, say), the job fails and
+leaves the Issue and the cached state as they were.
 cargo-mutants' exit statuses for missed mutants (2) and timeouts (3) are results, not failures.
 
 For `python` and `typescript` it then saves the tool's state, mutmut's `mutants/` or Stryker's incremental file, in the
@@ -348,7 +349,7 @@ does not fail the job, and the job is not meant to be required: do not add it to
     mutmut regenerates the mutants of a file only when the source file is newer than its mutants, so the job touches
     the tracked files after restoring the state. mutmut's state keeps the kills of a deleted test and the mutants of a
     deleted source file, so for `python` a pull request that deletes or renames a file in `working-directory`
-    discards the state and tests every mutant. Stryker re-tests the mutants that a deleted test killed.
+    discards the state and tests every mutant, still comparing the result with the weekly one. Stryker re-tests the mutants that a deleted test killed.
 
 The pull request's code runs only in the `mutate` job, which has `contents: read`. The job that posts runs only this
 repository's scripts, with the report as data in an environment variable.

@@ -119,14 +119,15 @@ jobs:
             echo "baseline=missing" >>"$GITHUB_OUTPUT"
             exit 0
           fi
+          bash "$MUTATION_SCRIPTS/collect_undetected.sh" >"$OUTPUT_DIR/baseline.json"
           # mutmut keeps what a deleted file left in its state: the kills of a deleted test, and the mutants of a deleted
-          # source file. A pull request that deletes or renames a file therefore tests every mutant.
+          # source file. A pull request that deletes or renames a file therefore tests every mutant, still compared with
+          # the weekly result.
           if [[ $LANGUAGE == python && -n $(git diff --name-only --diff-filter=DR --relative "$BASE_REF" HEAD) ]]; then
             rm -rf -- mutants
             echo "baseline=discarded" >>"$GITHUB_OUTPUT"
             exit 0
           fi
-          bash "$MUTATION_SCRIPTS/collect_undetected.sh" >"$OUTPUT_DIR/baseline.json"
           echo "baseline=found" >>"$GITHUB_OUTPUT"
           # mutmut regenerates the mutants of a source file only when the file is newer than its mutants, whatever
           # modification times the restored state carries.
@@ -164,7 +165,7 @@ jobs:
           if [[ -n $BASELINE ]]; then
             git diff --name-only --relative "$BASE_REF" HEAD >"$OUTPUT_DIR/changed.txt"
             baseline_args=()
-            [[ $BASELINE == found ]] && baseline_args=("$OUTPUT_DIR/baseline.json")
+            [[ $BASELINE == missing ]] || baseline_args=("$OUTPUT_DIR/baseline.json")
             bash "$MUTATION_SCRIPTS/select_relevant.sh" "$OUTPUT_DIR/result.json" "$OUTPUT_DIR/changed.txt" \
               "${baseline_args[@]}" >"$OUTPUT_DIR/selected.json"
             mv "$OUTPUT_DIR/selected.json" "$OUTPUT_DIR/result.json"
