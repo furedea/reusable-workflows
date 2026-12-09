@@ -1,0 +1,3 @@
+unleash:
+  # gremlins does not create parent directories, so the report stays at the root; .gitignore excludes it.
+  output: gremlins.json
