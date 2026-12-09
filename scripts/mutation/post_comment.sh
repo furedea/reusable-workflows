@@ -9,6 +9,7 @@ comment_id=$(gh api --paginate "repos/$GH_REPO/issues/$PR_NUMBER/comments?per_pa
   jq -r -s --arg marker "$MARKER" --arg bot "$BOT_LOGIN" '
     add // [] | map(select(.user.login == $bot and ((.body // "") | contains($marker))))
     | first | .id // empty')
+readonly comment_id
 
 if [[ -n $comment_id ]]; then
   gh api --method PATCH "repos/$GH_REPO/issues/comments/$comment_id" -F body=@- <<<"$REPORT" >/dev/null

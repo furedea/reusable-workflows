@@ -16,6 +16,7 @@ esac
 
 # Hashed, because a working directory may contain the '-' that separates the parts of the key.
 directory_hash=$(printf '%s' "$WORKING_DIRECTORY" | git hash-object --stdin)
+readonly directory_hash
 
 {
   echo "state-path=$state_path"

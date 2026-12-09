@@ -132,7 +132,9 @@ jobs:
           exit 1
 
       # The state from which the pull request runs of mutation-diff.yml re-test only what changed. A run on the default
-      # branch saves it where pull requests can restore it.
+      # branch saves it where pull requests can restore it. The key leaves out the runner, which this job fixes, and the
+      # tool and dependency versions: the tools re-test what changed in the sources and tests, and the next weekly run
+      # replaces state that a change of the dependencies made stale. The paths hold mutants and results, no credentials.
       - name: Save the tool state
         if: steps.prepare.outputs.state-path != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

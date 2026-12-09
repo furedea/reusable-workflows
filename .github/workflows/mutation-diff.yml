@@ -93,7 +93,8 @@ jobs:
           bash "$SCRIPTS_CHECKOUT/scripts/mutation/prepare.sh"
 
       # The newest state that mutation-full.yml saved on the default branch. Nothing is saved here, so a pull request
-      # cannot change the state that other runs restore.
+      # cannot change the state that other runs restore. The prefix match is deliberate: the tools validate the stale
+      # state themselves, re-testing the mutants whose source or covering tests differ from it.
       - name: Restore the tool state
         id: restore
         if: steps.prepare.outputs.state-path != ''

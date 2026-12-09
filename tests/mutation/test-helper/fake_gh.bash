@@ -16,6 +16,7 @@ if [[ " $* " == *"body=@-"* ]]; then
 fi
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/gh"
+  # Deliberately global: the test that calls this function runs the script under test with this PATH.
   PATH="$BATS_TEST_TMPDIR/bin:$PATH"
 }
 

@@ -10,6 +10,7 @@ issue=$(gh api --paginate "repos/$GH_REPO/issues?state=all&creator=$BOT_LOGIN&pe
   jq -r -s --arg marker "$MARKER" '
     add // [] | map(select(.pull_request == null and ((.body // "") | contains($marker))))
     | min_by(.number) // empty | "\(.number) \(.state)"')
+readonly issue
 read -r number state <<<"${issue:-}"
 
 if ((UNDETECTED > 0)); then
