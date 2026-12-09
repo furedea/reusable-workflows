@@ -295,8 +295,8 @@ the numbers that the base commit has used.
 
 `ci.yml` calls `adr-lint.yml` on the conforming fixtures in `tests/adr-lint/fixtures`, which proves that the workflow
 runs end to end, and runs the bats tests in `tests/adr-lint`, which run the scripts of `scripts/adr-lint` on generated
-repositories: a passing and a failing case for each condition above. Its `shell-lint` job runs shellcheck and shfmt on
-the scripts.
+repositories: a passing and a failing case for each condition above. Its `nix-check` job runs shellcheck and shfmt on
+the scripts through the flake's treefmt (`checks.formatting`).
 
 `.github/actionlint.yaml` ignores actionlint's "property is not defined" error for `job.workflow_repository` and
 `job.workflow_sha` in `adr-lint.yml`: actionlint 1.7.12 does not know these documented properties
