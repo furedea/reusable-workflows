@@ -13,6 +13,7 @@ Shared workflows, called from the `ci.yml` of other repositories (each has a sec
 - `dependency-review.yml`
 - `nix-check.yml`
 - `adr-lint.yml`
+- `mutation-full.yml` and `mutation-diff.yml` (`mutation-full.yml` from a scheduled workflow instead of `ci.yml`)
 - `release-pr.yml`
 - `release-publish.yml`
 
@@ -303,6 +304,119 @@ the scripts through the flake's treefmt (`checks.formatting`).
 `flake.lock`, does not know these documented properties (rhysd/actionlint#707, #757). Remove the file once actionlint
 does.
 
+## mutation-full.yml and mutation-diff.yml
+
+Mutation testing of the caller's code with the tool of its language, which the caller's repository provides (the
+furedea templates ship it). Both workflows take the same inputs; the tool runs in `working-directory` behind the words of
+`command-prefix`:
+
+| `language`   | Tool          | `mutation-full.yml`                                  | `mutation-diff.yml`                              |
+| ------------ | ------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| `python`     | mutmut 3      | `mutmut run`                                         | `mutmut run` on the restored `mutants/`          |
+| `rust`       | cargo-mutants | `cargo mutants`                                      | `cargo mutants --in-diff <diff of the PR>`       |
+| `go`         | gremlins      | `gremlins unleash --output <file>`                   | `gremlins unleash --output <file> --diff HEAD^1` |
+| `typescript` | StrykerJS     | `stryker run --incremental --incrementalFile <file>` | the same, on the restored incremental file       |
+
+The incremental file of Stryker is always `reports/stryker-incremental.json` in `working-directory`, Stryker's default,
+passed explicitly so that a different `incrementalFile` in the caller's config cannot move it away from the cache.
+
+**`mutation-full.yml`** mutates the whole code base, on every event that calls it, so call it from a scheduled workflow.
+It files the undetected mutants (survived, missed or lived, and those that no test covers) in one Issue: the oldest Issue
+that github-actions opened with the workflow's marker (`<!-- furedea/reusable-workflows mutation-full <language>
+<working-directory> -->`) in its body. A run with undetected mutants replaces its body, reopening it when it was closed,
+or opens it with the title `Surviving mutants: <language>` (and ` in <working-directory>` when that is not `.`); a run
+without any closes it. When the tool fails, the job fails and leaves the Issue and the cached state as they were.
+cargo-mutants' exit statuses for missed mutants (2) and timeouts (3) are results, not failures.
+
+For `python` and `typescript` it then saves the tool's state, mutmut's `mutants/` or Stryker's incremental file, in the
+Actions cache under `mutation-<language>-<hash of working-directory>-<run id>-<attempt>`. A run on the default branch,
+which a schedule is, saves it where every pull request can restore it.
+
+**`mutation-diff.yml`** runs only for `pull_request` events of the same repository (a fork's token cannot comment) and
+posts the result as one comment, which later runs update in place. A failure of the tool is reported in the comment and
+does not fail the job, and the job is not meant to be required: do not add it to `all-green`. What it mutates:
+
+- `rust` and `go`: only the lines that the pull request changes. The checkout is the merge commit, and its first parent
+    (`HEAD^1`) is the base, so the diff is the pull request's change against the current base branch.
+- `python` and `typescript`: the tool's incremental mode on the newest state that `mutation-full.yml` saved. mutmut
+    re-tests the functions whose source changed and the mutants that changed test files cover; Stryker re-tests the
+    mutants in changed code and those that changed tests cover. A pull request that changes only tests is covered too.
+    The comment lists the undetected mutants in the files that the pull request changes and those whose status
+    differs from the weekly state (for example uncovered before, survived now), and counts the others. Without a saved
+    state, the tool tests every mutant, which can take long; raise `timeout-minutes` or run `mutation-full.yml` once
+    with `workflow_dispatch`. The job saves nothing, so a pull request cannot change the state that others restore.
+    mutmut regenerates the mutants of a file only when the source file is newer than its mutants, so the job touches
+    the tracked files after restoring the state.
+
+The pull request's code runs only in the `mutate` job, which has `contents: read`. The job that posts runs only this
+repository's scripts, with the report as data in an environment variable.
+
+| Input               | Default                   | Meaning                                                                  |
+| ------------------- | ------------------------- | ------------------------------------------------------------------------ |
+| `language`          | (required)                | `python`, `rust`, `go` or `typescript`                                   |
+| `command-prefix`    | (required)                | Words before the tool's command, split on whitespace (no shell quoting)  |
+| `setup-command`     | `""`                      | Shell command run in `working-directory` before the tool, when not empty |
+| `working-directory` | `.`                       | Directory of the project, relative to the repository root                |
+| `timeout-minutes`   | `180` (full), `60` (diff) | Time limit of the job that runs the tool                                 |
+
+The prefixes for the furedea templates, which run the tools from the flake's dev shell:
+
+| `language`   | `command-prefix`                        | `setup-command`                                        |
+| ------------ | --------------------------------------- | ------------------------------------------------------ |
+| `python`     | `nix develop --command uv run --locked` |                                                        |
+| `rust`       | `nix develop --command`                 |                                                        |
+| `go`         | `nix develop --command go tool`         |                                                        |
+| `typescript` | `nix develop --command pnpm exec`       | `nix develop --command pnpm install --frozen-lockfile` |
+
+A scheduled `mutation.yml` for the full run, and a job in `ci.yml` for pull requests:
+
+```yaml
+name: Mutation testing
+
+on:
+    schedule:
+        - cron: "0 18 * * 0" # weekly
+    workflow_dispatch:
+
+permissions: {}
+
+jobs:
+    mutation-full:
+        uses: furedea/reusable-workflows/.github/workflows/mutation-full.yml@<full-commit-sha> # <ref>
+        permissions:
+            contents: read
+            issues: write
+        with:
+            language: python
+            command-prefix: nix develop --command uv run --locked
+```
+
+```yaml
+jobs:
+    mutation-diff:
+        uses: furedea/reusable-workflows/.github/workflows/mutation-diff.yml@<full-commit-sha> # <ref>
+        permissions:
+            contents: read
+            pull-requests: write
+        with:
+            language: python
+            command-prefix: nix develop --command uv run --locked
+```
+
+GitHub evicts a cache entry that no run has used for 7 days. Pull request runs use the weekly entry, so it is evicted
+only in a week without pull requests, and the next weekly run saves a new one.
+
+The jobs read the result files of the tools: cargo-mutants' `mutants.out/outcomes.json` and `missed.txt`, the JSON
+report of gremlins, Stryker's incremental file (the mutation-testing-report-schema format), and mutmut's
+`mutants/**/*.meta`, which is mutmut's internal state (its exit codes map to statuses as mutmut's `status_by_exit_code`
+does). A new major version of mutmut may need a change here.
+
+Like `adr-lint.yml`, both workflows check out the scripts of `scripts/mutation` at the commit of the called workflow
+into `.mutation-scripts`, and `.github/actionlint.yaml` ignores actionlint's error about `job.workflow_repository` and
+`job.workflow_sha` in them. The bats tests in `tests/mutation` run the scripts on the result files of real runs of
+cargo-mutants 27.1.0, mutmut 3.9.0 and StrykerJS 10.1.1 in `tests/mutation/fixtures` (gremlins' file is written after
+the JSON format of gremlins 0.8.0), and on a fake `gh`.
+
 ## release-pr.yml and release-publish.yml
 
 Together they release a repository with release-please, draft releases and immutable releases. A caller's
@@ -472,6 +586,8 @@ Renovate updates each pin through the `customManagers` in `renovate.json`:
     a nixpkgs revision fixes every input by hash. The tools are run with `nix run` from this revision instead of a
     release asset download, because a release asset is not checksum-verified and can be replaced. Renovate moves the
     revision in all three files to the head of `nixos-unstable` in one pull request.
+- `mutation-full.yml` and `mutation-diff.yml` run the caller's tools, which the caller pins (for example in its
+    `flake.lock`, `uv.lock`, `go.mod` or `pnpm-lock.yaml`).
 - `gha-audit.yml`: zizmor `version: 1.32.0`. The pinned SHA of `zizmor-action` carries a lockfile with hashes, so
     this version fixes the content of zizmor as well.
 - Nix and the Claude CLI are pinned by the SHA of the action that installs them (`install-nix-action` v31.11.3

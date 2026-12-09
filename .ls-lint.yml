@@ -15,4 +15,6 @@ ignore:
   - "{.venv,.uv-cache,.ruff_cache,.pytest_cache,.ipynb_checkpoints,__pycache__,node_modules,target}"
   - "**/{.venv,.uv-cache,.ruff_cache,.pytest_cache,.ipynb_checkpoints,__pycache__,node_modules,target}"
   - docs/logs
+  # Result files of the mutation tools, under the names that the tools give them.
+  - tests/mutation/fixtures
   - "**/docs/logs"

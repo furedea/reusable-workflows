@@ -1,0 +1,50 @@
+{
+    "exit_code_by_key": {
+        "sample.x_is_adult__mutmut_1": 0,
+        "sample.x_is_adult__mutmut_2": 0,
+        "sample.x_double__mutmut_1": 33,
+        "sample.x_double__mutmut_2": 33
+    },
+    "hash_by_function_name": {
+        "x_is_adult": "170d8617a419",
+        "x_double": "7c13520a958e"
+    },
+    "type_check_error_by_key": {},
+    "durations_by_key": {
+        "sample.x_is_adult__mutmut_2": 0.035106,
+        "sample.x_is_adult__mutmut_1": 0.038024
+    },
+    "estimated_durations_by_key": {
+        "sample.x_double__mutmut_1": 0,
+        "sample.x_double__mutmut_2": 0,
+        "sample.x_is_adult__mutmut_1": 0.0001444583758711815,
+        "sample.x_is_adult__mutmut_2": 0.0001444583758711815
+    },
+    "source_span_by_key": {
+        "sample.x_is_adult__mutmut_1": [
+            2,
+            14,
+            2,
+            20
+        ],
+        "sample.x_is_adult__mutmut_2": [
+            2,
+            18,
+            2,
+            20
+        ],
+        "sample.x_double__mutmut_1": [
+            6,
+            11,
+            6,
+            16
+        ],
+        "sample.x_double__mutmut_2": [
+            6,
+            15,
+            6,
+            16
+        ]
+    },
+    "removed_span_by_key": {}
+}
