@@ -69,17 +69,17 @@ commit_change() {
   [ "$(recorded_command)" = "--flag gremlins unleash --output $BATS_TEST_TMPDIR/out/gremlins.json --diff HEAD^1" ]
 }
 
-@test "a full rust run runs cargo mutants on everything" {
+@test "a full rust run runs cargo mutants on everything and writes mutants.out to the output directory" {
   run_tool rust full
   [ "$status" -eq 0 ]
-  [ "$(recorded_command)" = "--flag cargo mutants" ]
+  [ "$(recorded_command)" = "--flag cargo mutants --output $BATS_TEST_TMPDIR/out" ]
 }
 
 @test "a diff rust run passes the diff against the base ref to cargo mutants" {
   commit_change
   run_tool rust diff
   [ "$status" -eq 0 ]
-  [ "$(recorded_command)" = "--flag cargo mutants --in-diff $BATS_TEST_TMPDIR/out/pr.diff" ]
+  [ "$(recorded_command)" = "--flag cargo mutants --output $BATS_TEST_TMPDIR/out --in-diff $BATS_TEST_TMPDIR/out/pr.diff" ]
   grep -qx '+fn b() {}' "$BATS_TEST_TMPDIR/out/pr.diff"
 }
 

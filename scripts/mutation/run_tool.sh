@@ -55,7 +55,8 @@ case "$LANGUAGE" in
       git -C "$(cargo_workspace_root)" diff --relative "$BASE_REF" HEAD >"$OUTPUT_DIR/pr.diff"
       diff_args=(--in-diff "$OUTPUT_DIR/pr.diff")
     fi
-    "${prefix[@]}" cargo mutants "${diff_args[@]}" || status=$?
+    # mutants.out would otherwise go to the root of the Cargo workspace, which can be above the working directory.
+    "${prefix[@]}" cargo mutants --output "$OUTPUT_DIR" "${diff_args[@]}" || status=$?
     # cargo mutants exits 2 when mutants were missed and 3 when tests timed out: both are results.
     if ((status == 2 || status == 3)); then
       status=0

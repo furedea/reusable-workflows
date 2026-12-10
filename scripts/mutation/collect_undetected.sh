@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Reads the result files of the mutation tool of LANGUAGE in the current directory (and gremlins' report in OUTPUT_DIR)
-# and prints one JSON object in the same shape for every tool:
+# Reads the result files of the mutation tool of LANGUAGE in the current directory (cargo-mutants' and gremlins' in
+# OUTPUT_DIR) and prints one JSON object in the same shape for every tool:
 #
 #   {"counts": [{"status", "count"}], "undetected": [{"file", "line", "column", "mutant", "status"}]}
 #
@@ -30,7 +30,7 @@ readonly SHAPE='def shape($undetected_statuses):
   };'
 
 function collect_rust() {
-  local _dir=mutants.out
+  local _dir="$OUTPUT_DIR/mutants.out"
   [[ -f $_dir/outcomes.json ]] || {
     report_no_result "$_dir/outcomes.json"
     return

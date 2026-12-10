@@ -313,7 +313,7 @@ furedea templates ship it). Both workflows take the same inputs; the tool runs i
 | `language`   | Tool          | `mutation-full.yml`                                  | `mutation-diff.yml`                              |
 | ------------ | ------------- | ---------------------------------------------------- | ------------------------------------------------ |
 | `python`     | mutmut 3      | `mutmut run`                                         | `mutmut run` on the restored `mutants/`          |
-| `rust`       | cargo-mutants | `cargo mutants`                                      | `cargo mutants --in-diff <diff of the PR>`       |
+| `rust`       | cargo-mutants | `cargo mutants --output <dir>`                       | the same, with `--in-diff <diff of the PR>`      |
 | `go`         | gremlins      | `gremlins unleash --output <file>`                   | `gremlins unleash --output <file> --diff HEAD^1` |
 | `typescript` | StrykerJS     | `stryker run --incremental --incrementalFile <file>` | the same, on the restored incremental file       |
 

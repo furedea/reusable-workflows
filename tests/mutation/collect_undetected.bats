@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # Tests of scripts/mutation/collect_undetected.sh on the result files of real runs of each tool (gremlins' file is written
-# after its JSON format), copied into the working directory of the test.
+# after its JSON format), copied where the tools write them: the working directory, or the output directory.
 
 readonly SCRIPTS_DIR="$BATS_TEST_DIRNAME/../../scripts/mutation"
 readonly FIXTURES="$BATS_TEST_DIRNAME/fixtures"
@@ -23,7 +23,7 @@ result() {
 # ============================================================
 
 @test "rust lists cargo mutants' missed mutants with their positions" {
-  cp -R "$FIXTURES/rust/mutants.out" .
+  cp -R "$FIXTURES/rust/mutants.out" "$BATS_TEST_TMPDIR/out"
   collect rust
   [ "$status" -eq 0 ]
   [ "$(result '.undetected | length')" -eq 6 ]
@@ -31,7 +31,7 @@ result() {
 }
 
 @test "rust counts the outcomes that cargo mutants reports" {
-  cp -R "$FIXTURES/rust/mutants.out" .
+  cp -R "$FIXTURES/rust/mutants.out" "$BATS_TEST_TMPDIR/out"
   collect rust
   [ "$(result .counts)" = '[{"status":"caught","count":2},{"status":"missed","count":6},{"status":"timeout","count":0},{"status":"unviable","count":0}]' ]
 }
