@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.1.0](https://github.com/furedea/reusable-workflows/compare/v3.0.0...v3.1.0) (2026-12-10)
+
+
+### Features
+
+* add mutation-full.yml and mutation-diff.yml for mutation testing ([#43](https://github.com/furedea/reusable-workflows/issues/43)) ([3f73231](https://github.com/furedea/reusable-workflows/commit/3f7323127e9ba32f6f0431f37471e7a79db1d435))
+
 ## [3.0.0](https://github.com/furedea/reusable-workflows/compare/v2.0.0...v3.0.0) (2026-12-09)
 
 
