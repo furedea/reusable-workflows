@@ -140,7 +140,8 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.prepare.outputs.state-path }}
-          key: ${{ steps.prepare.outputs.cache-key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          # The commit tells the pull request runs which changes the state has not seen.
+          key: ${{ steps.prepare.outputs.cache-key-prefix }}${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   report:
     name: Update the Issue

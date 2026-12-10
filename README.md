@@ -325,13 +325,13 @@ It files the undetected mutants (survived, missed or lived, and those that no te
 that github-actions opened with the workflow's marker (`<!-- furedea/reusable-workflows mutation-full <language>
 <working-directory> -->`) in its body. A run with undetected mutants replaces its body, reopening it when it was closed,
 or opens it with the title `Surviving mutants: <language>` (and ` in <working-directory>` when that is not `.`); a run
-without any closes it. When the tool fails, or exits 0 without leaving its result file (a wrong `working-directory`, say), the job fails and
-leaves the Issue and the cached state as they were.
+without any closes it. When the tool fails, or exits 0 without leaving its result file (a wrong `working-directory`,
+say), the job fails and leaves the Issue and the cached state as they were.
 cargo-mutants' exit statuses for missed mutants (2) and timeouts (3) are results, not failures.
 
 For `python` and `typescript` it then saves the tool's state, mutmut's `mutants/` or Stryker's incremental file, in the
-Actions cache under `mutation-<language>-<hash of working-directory>-<run id>-<attempt>`. A run on the default branch,
-which a schedule is, saves it where every pull request can restore it.
+Actions cache under `mutation-<language>-<hash of working-directory>-<commit>-<run id>-<attempt>`. A run on the default
+branch, which a schedule is, saves it where every pull request can restore it.
 
 **`mutation-diff.yml`** runs only for `pull_request` events of the same repository that Dependabot did not open (the
 token of a fork's or of Dependabot's pull request cannot comment) and posts the result as one comment, which later runs update in place. A failure of the tool is reported in the comment and
@@ -352,10 +352,13 @@ does not fail the job, and the job is not meant to be required: do not add it to
     the tracked files after restoring the state. Neither tool sees a change to a helper module of the tests (a code
     file in `tests/`, `test/` or `__tests__/` that is not a test file) or to a file that is not code (a snapshot, a
     fixture, the lock file, a config file). mutmut also keeps the kills of a deleted test, the mutants of a deleted
-    source file, and by default its results after a change to `conftest.py`. A pull request that changes such a file
-    in `working-directory` (or, for `python`, deletes or renames any file) discards the state and tests every mutant,
-    still comparing the result with the weekly one. Documentation, such as `*.md` and `docs/`, keeps the state.
-    Stryker re-tests the mutants that a deleted test killed.
+    source file, and by default its results after a change to `conftest.py`. When such a file in `working-directory`
+    changed (or, for `python`, any file was deleted or renamed) between the commit in the restored key and the pull
+    request's merge commit, as the GitHub API compares them, the job discards the state and tests every mutant, still
+    comparing the result with the weekly one. Documentation, such as `*.md` and `docs/`, keeps the state. Stryker
+    re-tests the mutants that a deleted test killed. For `typescript`, Stryker sees an edited test only with a test
+    runner that reports where its tests are, such as Vitest (the furedea template's), Jest or Mocha; with Jasmine or
+    Karma, do not call `mutation-diff.yml`, since a weakened assertion would keep its mutants killed.
 
 The pull request's code runs only in the `mutate` job, which has `contents: read`. The job that posts runs only this
 repository's scripts, with the report as data in an environment variable.
