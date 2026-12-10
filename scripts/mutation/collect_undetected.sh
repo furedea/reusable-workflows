@@ -4,12 +4,23 @@
 #
 #   {"counts": [{"status", "count"}], "undetected": [{"file", "line", "column", "mutant", "status"}]}
 #
+# Given a file that lists changed files, one path per line, python, go and typescript count and list only the mutants
+# in those files (a diff run of mutmut leaves the other mutants unchecked); cargo-mutants' diff run is limited already.
+#
+# Usage: collect_undetected.sh [<changed-files.txt>]
+#
 # `counts` uses the tool's own status names; `undetected` lists the mutants that no test detected (survived, missed,
 # lived, or not covered by any test), sorted by position. Without a result file both lists are empty in MODE diff, where
 # an empty diff tests no mutant, and the script fails in MODE full, where it means that the tool did not run as expected.
 set -euo pipefail
 
 readonly EMPTY_RESULT='{"counts":[],"undetected":[]}'
+if [[ -n ${1:-} ]]; then
+  ONLY_FILES=$(jq -R -s -c 'split("\n") | map(select(. != ""))' "$1")
+else
+  ONLY_FILES=null
+fi
+readonly ONLY_FILES
 
 function report_no_result() {
   if [[ $MODE == full ]]; then
@@ -22,7 +33,8 @@ function report_no_result() {
 # The sorted shape shared by every tool, from an array of {file, line, column, mutant, status} for every mutant.
 # shellcheck disable=SC2016 # jq variables, not shell ones
 readonly SHAPE='def shape($undetected_statuses):
-  {
+  (if $only == null then . else map(select(.file | IN($only[]))) end)
+  | {
     counts: (group_by(.status) | map({status: .[0].status, count: length})),
     undetected: (map(select(.status | IN($undetected_statuses[])))
       | map(.mutant |= gsub("\\s*\n\\s*"; " "))
@@ -51,7 +63,7 @@ function collect_go() {
     report_no_result "$_report"
     return
   }
-  jq -c "$SHAPE"'
+  jq -c --argjson only "$ONLY_FILES" "$SHAPE"'
     [.files[] | .file_name as $file | .mutations[]
       | {file: $file, line, column, mutant: .type, status}]
     | shape(["LIVED", "NOT COVERED"])' "$_report"
@@ -66,7 +78,7 @@ function collect_python() {
     report_no_result "mutants/**/*.meta"
     return
   }
-  jq -n -c "$SHAPE"'
+  jq -n -c --argjson only "$ONLY_FILES" "$SHAPE"'
     def status:
       if . == 1 or . == 3 then "killed"
       elif . == 0 then "survived"
@@ -92,7 +104,7 @@ function collect_typescript() {
     report_no_result "$_report"
     return
   }
-  jq -c "$SHAPE"'
+  jq -c --argjson only "$ONLY_FILES" "$SHAPE"'
     [.files | to_entries[] | .key as $file | .value.mutants[]
       | {file: $file, line: .location.start.line, column: .location.start.column,
         mutant: "\(.mutatorName): \(.replacement // "")", status}]

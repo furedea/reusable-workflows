@@ -79,7 +79,6 @@ jobs:
 
       # The steps below run in the working directory, so the scripts and the outputs get absolute paths.
       - name: Prepare
-        id: prepare
         run: |
           {
             echo "MUTATION_SCRIPTS=$GITHUB_WORKSPACE/$SCRIPTS_CHECKOUT/scripts/mutation"
@@ -122,7 +121,7 @@ jobs:
             echo "$delimiter"
           } >>"$GITHUB_OUTPUT"
 
-      # A failed run leaves the Issue and the cached state as they were.
+      # A failed run leaves the Issue as it was.
       - name: Fail if the tool failed
         if: steps.tool.outputs.status != '0'
         env:
@@ -130,18 +129,6 @@ jobs:
         run: |
           echo "::error::The mutation tool exited with status $TOOL_STATUS"
           exit 1
-
-      # The state from which the pull request runs of mutation-diff.yml re-test only what changed. A run on the default
-      # branch saves it where pull requests can restore it. The key leaves out the runner, which this job fixes, and the
-      # tool and dependency versions: the tools re-test what changed in the sources and tests, and the next weekly run
-      # replaces state that a change of the dependencies made stale. The paths hold mutants and results, no credentials.
-      - name: Save the tool state
-        if: steps.prepare.outputs.state-path != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.prepare.outputs.state-path }}
-          # The commit tells the pull request runs which changes the state has not seen.
-          key: ${{ steps.prepare.outputs.cache-key-prefix }}${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   report:
     name: Update the Issue

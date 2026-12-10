@@ -312,13 +312,14 @@ furedea templates ship it). Both workflows take the same inputs; the tool runs i
 
 | `language`   | Tool          | `mutation-full.yml`                                  | `mutation-diff.yml`                              |
 | ------------ | ------------- | ---------------------------------------------------- | ------------------------------------------------ |
-| `python`     | mutmut 3      | `mutmut run`                                         | `mutmut run` on the restored `mutants/`          |
+| `python`     | mutmut 3      | `mutmut run`                                         | the same, with the mutants of the changed files  |
 | `rust`       | cargo-mutants | `cargo mutants --output <dir>`                       | the same, with `--in-diff <diff of the PR>`      |
 | `go`         | gremlins      | `gremlins unleash --output <file>`                   | `gremlins unleash --output <file> --diff HEAD^1` |
-| `typescript` | StrykerJS     | `stryker run --incremental --incrementalFile <file>` | the same, on the restored incremental file       |
+| `typescript` | StrykerJS     | `stryker run --incremental --incrementalFile <file>` | the same, with `--mutate <changed files>`        |
 
-The incremental file of Stryker is always `reports/stryker-incremental.json` in `working-directory`, Stryker's default,
-passed explicitly so that a different `incrementalFile` in the caller's config cannot move it away from the cache.
+Stryker's incremental file, always `reports/stryker-incremental.json` in `working-directory` (Stryker's default, passed
+explicitly so that a different `incrementalFile` in the caller's config cannot move it), is only where the jobs read
+Stryker's result: every run starts without one.
 
 **`mutation-full.yml`** mutates the whole code base, on every event that calls it, so call it from a scheduled workflow.
 It files the undetected mutants (survived, missed or lived, and those that no test covers) in one Issue: the oldest Issue
@@ -326,39 +327,25 @@ that github-actions opened with the workflow's marker (`<!-- furedea/reusable-wo
 <working-directory> -->`) in its body. A run with undetected mutants replaces its body, reopening it when it was closed,
 or opens it with the title `Surviving mutants: <language>` (and ` in <working-directory>` when that is not `.`); a run
 without any closes it. When the tool fails, or exits 0 without leaving its result file (a wrong `working-directory`,
-say), the job fails and leaves the Issue and the cached state as they were.
+say), the job fails and leaves the Issue as it was.
 cargo-mutants' exit statuses for missed mutants (2) and timeouts (3) are results, not failures.
 
-For `python` and `typescript` it then saves the tool's state, mutmut's `mutants/` or Stryker's incremental file, in the
-Actions cache under `mutation-<language>-<hash of working-directory>-<commit>-<run id>-<attempt>`. A run on the default
-branch, which a schedule is, saves it where every pull request can restore it.
-
 **`mutation-diff.yml`** runs only for `pull_request` events of the same repository that Dependabot did not open (the
-token of a fork's or of Dependabot's pull request cannot comment) and posts the result as one comment, which later runs update in place. A failure of the tool is reported in the comment and
-does not fail the job, and the job is not meant to be required: do not add it to `all-green`. What it mutates:
+token of a fork's or of Dependabot's pull request cannot comment) and posts the result as one comment, which later
+runs update in place. A failure of the tool is reported in the comment and does not fail the job, and the job is not
+meant to be required: do not add it to `all-green`. It starts from a clean state, with no result of an earlier run, and
+mutates only what the pull request changes. The checkout is the merge commit, and its first parent (`HEAD^1`) is the
+base, so the change is the pull request's against the current base branch:
 
-- `rust` and `go`: only the lines that the pull request changes. The checkout is the merge commit, and its first
-    parent (`HEAD^1`) is the base, so the diff is the pull request's change against the current base branch. For
-    `rust`, the diff names the files relative to the Cargo workspace that holds `working-directory`, as `--in-diff`
-    expects.
-- `python` and `typescript`: the tool's incremental mode on the newest state that `mutation-full.yml` saved. mutmut
-    re-tests the functions whose source changed and the mutants that changed test files cover; Stryker re-tests the
-    mutants in changed code and those that changed tests cover. A pull request that changes only tests is covered too.
-    The comment lists the undetected mutants in the files that the pull request changes and those whose status
-    differs from the weekly state (for example uncovered before, survived now), and counts the others. Without a saved
-    state, the tool tests every mutant, which can take long; raise `timeout-minutes` or run `mutation-full.yml` once
-    with `workflow_dispatch`. The job saves nothing, so a pull request cannot change the state that others restore.
-    mutmut regenerates the mutants of a file only when the source file is newer than its mutants, so the job touches
-    the tracked files after restoring the state. Neither tool sees a change to a helper module of the tests (a code
-    file in `tests/`, `test/` or `__tests__/` that is not a test file) or to a file that is not code (a snapshot, a
-    fixture, the lock file, a config file). mutmut also keeps the kills of a deleted test, the mutants of a deleted
-    source file, and by default its results after a change to `conftest.py`. When such a file in `working-directory`
-    changed (or, for `python`, any file was deleted or renamed) between the commit in the restored key and the pull
-    request's merge commit, as the GitHub API compares them, the job discards the state and tests every mutant, still
-    comparing the result with the weekly one. Documentation, such as `*.md` and `docs/`, keeps the state. Stryker
-    re-tests the mutants that a deleted test killed. For `typescript`, Stryker sees an edited test only with a test
-    runner that reports where its tests are, such as Vitest (the furedea template's), Jest or Mocha; with Jasmine or
-    Karma, do not call `mutation-diff.yml`, since a weakened assertion would keep its mutants killed.
+- `rust` and `go`: the lines that the pull request changes. For `rust`, the diff names the files relative to the
+    Cargo workspace that holds `working-directory`, as `--in-diff` expects.
+- `python` and `typescript`: the mutants in the source files that the pull request adds or changes; the comment
+    counts and lists those files only. For `python` these are the changed `.py` files other than tests (`test_*.py`,
+    `*_test.py`, `conftest.py`), passed to `mutmut run` as the patterns of their mutants' names (mutmut names a mutant
+    after its module path, without a leading `src.`); mutmut still runs the whole test suite once to see which tests
+    cover what. For `typescript` these are the changed TypeScript and JavaScript files other than tests (`*.test.*`,
+    `*.spec.*`, files in `test/`, `tests/` or `__tests__/`), declarations (`*.d.ts`) and config files (`*.config.*`).
+    A pull request that changes only tests, or only other files, tests no mutant; the weekly run covers them.
 
 The pull request's code runs only in the `mutate` job, which has `contents: read`. The job that posts runs only this
 repository's scripts, with the report as data in an environment variable.
@@ -415,13 +402,11 @@ jobs:
             command-prefix: nix develop --command uv run --locked
 ```
 
-GitHub evicts a cache entry that no run has used for 7 days. Pull request runs use the weekly entry, so it is evicted
-only in a week without pull requests, and the next weekly run saves a new one.
-
 The jobs read the result files of the tools: cargo-mutants' `mutants.out/outcomes.json` and `missed.txt`, the JSON
 report of gremlins, Stryker's incremental file (the mutation-testing-report-schema format), and mutmut's
 `mutants/**/*.meta`, which is mutmut's internal state (its exit codes map to statuses as mutmut's `status_by_exit_code`
-does). A new major version of mutmut may need a change here.
+does). The diff run also relies on how mutmut names mutants and on its message when no pattern names a mutant (a
+completed run, not a failure). A new major version of mutmut may need a change here.
 
 Like `adr-lint.yml`, both workflows check out the scripts of `scripts/mutation` at the commit of the called workflow
 into `.mutation-scripts`, and `.github/actionlint.yaml` ignores actionlint's error about `job.workflow_repository` and

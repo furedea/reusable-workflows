@@ -10,6 +10,7 @@ setup() {
   cat >"$fake_bin/fake-env" <<'SH'
 #!/usr/bin/env bash
 echo "$*" >"$BATS_TEST_TMPDIR/command"
+[[ -z ${FAKE_OUTPUT:-} ]] || echo "$FAKE_OUTPUT"
 exit "${FAKE_STATUS:-0}"
 SH
   chmod +x "$fake_bin/fake-env"
@@ -18,11 +19,28 @@ SH
 
 run_tool() {
   PATH="$fake_bin:$PATH" LANGUAGE=$1 MODE=$2 COMMAND_PREFIX="fake-env --flag" OUTPUT_DIR="$BATS_TEST_TMPDIR/out" \
-    BASE_REF=HEAD^1 run bash "$SCRIPTS_DIR/run_tool.sh"
+    BASE_REF=${BASE_REF:-HEAD^1} run bash "$SCRIPTS_DIR/run_tool.sh"
 }
 
 recorded_command() {
   cat "$BATS_TEST_TMPDIR/command"
+}
+
+# Commits a base, then a change that adds or modifies each given path.
+commit_paths() {
+  git init --quiet
+  git config user.email test@example.com
+  git config user.name test
+  echo base >base.txt
+  git add base.txt
+  git commit --quiet -m base
+  local _path
+  for _path in "$@"; do
+    mkdir -p "$(dirname "$_path")"
+    echo changed >"$_path"
+  done
+  git add .
+  git commit --quiet -m change
 }
 
 commit_change() {
@@ -40,21 +58,63 @@ commit_change() {
 # Commands
 # ============================================================
 
-@test "python runs mutmut after the prefix in both modes" {
-  for mode in full diff; do
-    run_tool python "$mode"
-    [ "$status" -eq 0 ] || return 1
-    [ "$(recorded_command)" = "--flag mutmut run" ] || return 1
-  done
+@test "a full python run runs mutmut on everything after the prefix" {
+  run_tool python full
+  [ "$status" -eq 0 ]
+  [ "$(recorded_command)" = "--flag mutmut run" ]
 }
 
-@test "typescript runs Stryker in incremental mode with a fixed incremental file in both modes" {
-  for mode in full diff; do
-    run_tool typescript "$mode"
-    [ "$status" -eq 0 ] || return 1
-    [ "$(recorded_command)" = "--flag stryker run --incremental --incrementalFile reports/stryker-incremental.json" ] ||
-      return 1
-  done
+@test "a diff python run tests only the mutants of the changed source files" {
+  commit_paths src/sample/__init__.py src/sample/util.py lib.py tests/test_a.py tests/b_test.py conftest.py README.md
+  run_tool python diff
+  [ "$status" -eq 0 ]
+  [ "$(recorded_command)" = "--flag mutmut run lib.x_* lib.xǁ* sample.x_* sample.xǁ* sample.util.x_* sample.util.xǁ*" ]
+}
+
+@test "a diff python run without changed source files runs nothing" {
+  commit_paths tests/test_a.py README.md
+  run_tool python diff
+  [ "$status" -eq 0 ]
+  [ ! -e "$BATS_TEST_TMPDIR/command" ]
+}
+
+@test "a diff python run whose changed files have no mutants is a completed run" {
+  commit_paths src/constants.py
+  FAKE_STATUS=1 FAKE_OUTPUT='AssertionError: Filtered for specific mutants, but nothing matches' run_tool python diff
+  [ "$status" -eq 0 ]
+}
+
+@test "a full typescript run writes Stryker's result to a fixed incremental file" {
+  run_tool typescript full
+  [ "$status" -eq 0 ]
+  [ "$(recorded_command)" = "--flag stryker run --incremental --incrementalFile reports/stryker-incremental.json" ]
+}
+
+@test "a diff typescript run mutates only the changed source files, with glob characters escaped" {
+  commit_paths 'src/[id]/page.tsx' src/a.ts src/a.test.ts src/b.spec.tsx test/helpers.ts vitest.config.ts \
+    src/types.d.ts README.md
+  run_tool typescript diff
+  [ "$status" -eq 0 ]
+  [ "$(recorded_command)" = "--flag stryker run --incremental --incrementalFile reports/stryker-incremental.json --mutate src/\\[id\\]/page.tsx,src/a.ts" ]
+}
+
+@test "a diff typescript run without changed source files runs nothing" {
+  commit_paths src/a.test.ts README.md
+  run_tool typescript diff
+  [ "$status" -eq 0 ]
+  [ ! -e "$BATS_TEST_TMPDIR/command" ]
+}
+
+@test "a diff run lists the changed files that remain, unquoted, in the output directory" {
+  commit_paths src/a.py
+  git rm --quiet src/a.py
+  mkdir -p src
+  echo changed >src/b.py
+  echo changed >src/テスト.py
+  git add src
+  git commit --quiet -m more
+  run_tool go diff
+  [ "$(cat "$BATS_TEST_TMPDIR/out/changed.txt")" = $'src/b.py\nsrc/テスト.py' ]
 }
 
 @test "a full go run writes the gremlins report to the output directory" {
@@ -64,6 +124,7 @@ commit_change() {
 }
 
 @test "a diff go run passes the base ref to gremlins" {
+  commit_paths main.go
   run_tool go diff
   [ "$status" -eq 0 ]
   [ "$(recorded_command)" = "--flag gremlins unleash --output $BATS_TEST_TMPDIR/out/gremlins.json --diff HEAD^1" ]
@@ -99,6 +160,12 @@ commit_change() {
   run_tool rust diff
   [ "$status" -eq 0 ]
   grep -q '^+++ b/crates/foo/src/lib.rs$' "$BATS_TEST_TMPDIR/out/pr.diff"
+}
+
+@test "a diff rust run names a non-ASCII file without quoting it" {
+  commit_paths src/テスト.rs
+  run_tool rust diff
+  grep -q '^+++ b/src/テスト.rs$' "$BATS_TEST_TMPDIR/out/pr.diff"
 }
 
 # ============================================================

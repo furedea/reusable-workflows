@@ -11,7 +11,8 @@ setup() {
 }
 
 collect() {
-  LANGUAGE=$1 MODE=${MODE:-diff} OUTPUT_DIR="$BATS_TEST_TMPDIR/out" run bash "$SCRIPTS_DIR/collect_undetected.sh"
+  LANGUAGE=$1 MODE=${MODE:-diff} OUTPUT_DIR="$BATS_TEST_TMPDIR/out" run bash "$SCRIPTS_DIR/collect_undetected.sh" \
+    "${@:2}"
 }
 
 result() {
@@ -73,6 +74,26 @@ result() {
     location: {start: {line: 1, column: 1}, end: {line: 2, column: 1}}}]}}}' >reports/stryker-incremental.json
   collect typescript
   [ "$(result '.undetected[0].mutant')" = '"BlockStatement: { }"' ]
+}
+
+# ============================================================
+# Changed files
+# ============================================================
+
+@test "given the changed files, python counts and lists only their mutants" {
+  cp -R "$FIXTURES/python/after/mutants" .
+  cp "$FIXTURES/python/baseline/mutants/src/sample/__init__.py.meta" mutants/src/other.py.meta
+  printf 'src/sample/__init__.py\nREADME.md\n' >changed.txt
+  collect python changed.txt
+  [ "$(result .counts)" = '[{"status":"killed","count":2},{"status":"no tests","count":1}]' ]
+  [ "$(result '[.undetected[].file] | unique')" = '["src/sample/__init__.py"]' ]
+}
+
+@test "given the changed files, typescript counts and lists only their mutants" {
+  mkdir reports && cp "$FIXTURES/typescript/after/reports/stryker-incremental.json" reports/
+  echo src/age.ts >changed.txt
+  collect typescript changed.txt
+  [ "$(result .counts)" = '[{"status":"Killed","count":3},{"status":"Survived","count":2}]' ]
 }
 
 # ============================================================

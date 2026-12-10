@@ -86,7 +86,6 @@ jobs:
 
       # The steps below run in the working directory, so the scripts and the outputs get absolute paths.
       - name: Prepare
-        id: prepare
         run: |
           {
             echo "MUTATION_SCRIPTS=$GITHUB_WORKSPACE/$SCRIPTS_CHECKOUT/scripts/mutation"
@@ -94,54 +93,6 @@ jobs:
           } >>"$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/mutation"
           bash "$SCRIPTS_CHECKOUT/scripts/mutation/prepare.sh"
-
-      # The newest state that mutation-full.yml saved on the default branch. Nothing is saved here, so a pull request
-      # cannot change the state that other runs restore. The prefix match is deliberate: the tools validate the stale
-      # state themselves, re-testing the mutants whose source or covering tests differ from it.
-      - name: Restore the tool state
-        id: restore
-        if: steps.prepare.outputs.state-path != ''
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.prepare.outputs.state-path }}
-          key: ${{ steps.prepare.outputs.cache-key-prefix }}
-          restore-keys: ${{ steps.prepare.outputs.cache-key-prefix }}
-
-      # The baseline: what the weekly run left undetected, before the tool updates the state.
-      - name: Read the restored state
-        id: baseline
-        if: steps.prepare.outputs.state-path != ''
-        working-directory: ${{ inputs.working-directory }}
-        env:
-          MATCHED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
-          CACHE_KEY_PREFIX: ${{ steps.prepare.outputs.cache-key-prefix }}
-          STATE_PATH: ${{ steps.prepare.outputs.state-path }}
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.sha }}
-        run: |
-          if [[ -z $MATCHED_KEY ]]; then
-            echo "baseline=missing" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          bash "$MUTATION_SCRIPTS/collect_undetected.sh" >"$OUTPUT_DIR/baseline.json"
-          # The tools keep cached results that some changes make stale (see state_is_stale.sh): this pull request's, and
-          # those merged since the weekly run saved the state at the commit in its key. Then the pull request tests every
-          # mutant, still compared with the weekly result.
-          cached_commit=${MATCHED_KEY#"$CACHE_KEY_PREFIX"}
-          cached_commit=${cached_commit%%-*}
-          if ! bash "$MUTATION_SCRIPTS/changes_since.sh" "$cached_commit" >"$OUTPUT_DIR/changes.txt" ||
-            bash "$MUTATION_SCRIPTS/state_is_stale.sh" <"$OUTPUT_DIR/changes.txt"; then
-            rm -rf -- "${GITHUB_WORKSPACE:?}/$STATE_PATH"
-            echo "baseline=discarded" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "baseline=found" >>"$GITHUB_OUTPUT"
-          # mutmut regenerates the mutants of a source file only when the file is newer than its mutants, whatever
-          # modification times the restored state carries.
-          if [[ $LANGUAGE == python ]]; then
-            git ls-files -z | xargs -0 touch --
-          fi
 
       - name: Install Nix
         uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
@@ -165,19 +116,14 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         env:
           TOOL_STATUS: ${{ steps.tool.outputs.status }}
-          BASELINE: ${{ steps.baseline.outputs.baseline }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          bash "$MUTATION_SCRIPTS/collect_undetected.sh" >"$OUTPUT_DIR/result.json"
-          # The incremental tools report the whole code base; keep what this pull request is responsible for.
-          if [[ -n $BASELINE ]]; then
-            git diff --name-only --relative "$BASE_REF" HEAD >"$OUTPUT_DIR/changed.txt"
-            baseline_args=()
-            [[ $BASELINE == missing ]] || baseline_args=("$OUTPUT_DIR/baseline.json")
-            bash "$MUTATION_SCRIPTS/select_relevant.sh" "$OUTPUT_DIR/result.json" "$OUTPUT_DIR/changed.txt" \
-              "${baseline_args[@]}" >"$OUTPUT_DIR/selected.json"
-            mv "$OUTPUT_DIR/selected.json" "$OUTPUT_DIR/result.json"
+          # mutmut leaves the mutants of the other files unchecked; keep the files that this pull request changes.
+          changed_args=()
+          if [[ ($LANGUAGE == python || $LANGUAGE == typescript) && -f $OUTPUT_DIR/changed.txt ]]; then
+            changed_args=("$OUTPUT_DIR/changed.txt")
           fi
+          bash "$MUTATION_SCRIPTS/collect_undetected.sh" "${changed_args[@]}" >"$OUTPUT_DIR/result.json"
           bash "$MUTATION_SCRIPTS/render_report.sh" "$OUTPUT_DIR/result.json" >"$OUTPUT_DIR/report.md"
           cat "$OUTPUT_DIR/report.md" >>"$GITHUB_STEP_SUMMARY"
           delimiter="report-$(uuidgen)"

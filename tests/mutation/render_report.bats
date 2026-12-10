@@ -11,7 +11,7 @@ setup() {
 
 render() {
   MODE=$1 LANGUAGE=$2 WORKING_DIRECTORY=. TOOL_STATUS=${TOOL_STATUS:-0} RUN_URL=https://example.com/run \
-    MARKER='<!-- mutation-marker -->' BASELINE=${BASELINE:-} run bash "$SCRIPTS_DIR/render_report.sh" result.json
+    MARKER='<!-- mutation-marker -->' run bash "$SCRIPTS_DIR/render_report.sh" result.json
 }
 
 with_undetected() {
@@ -101,29 +101,12 @@ with_undetected() {
   [[ $output == *"--in-diff"* ]]
 }
 
-@test "a diff run of python without a weekly result says that every mutant was tested" {
-  BASELINE=missing render diff python
-  [[ $output == *"No weekly result was found"* ]]
-}
-
-@test "a diff run of python whose weekly result was discarded says why every mutant was tested" {
-  BASELINE=discarded render diff python
-  [[ $output == *"changed since the weekly run"*"which its state cannot follow"*"mutmut tested every mutant"* ]]
-  [[ $output == *"those whose status differs from the weekly run"* ]]
-}
-
-@test "a diff run of typescript whose weekly result was discarded says why every mutant was tested" {
-  BASELINE=discarded render diff typescript
-  [[ $output == *"changed since the weekly run"*"which its state cannot follow"*"StrykerJS tested every mutant"* ]]
-}
-
-@test "a diff run of typescript with a weekly result says that the result was reused" {
-  BASELINE=found render diff typescript
-  [[ $output == *"reused the weekly run"* ]]
-}
-
-@test "the undetected mutants outside the pull request are counted" {
-  jq '.omitted = 7' result.json >tmp.json && mv tmp.json result.json
-  BASELINE=found render diff python
-  [[ $output == *"7 other undetected mutants"* ]]
+@test "a diff run of python or typescript says that only the changed source files were mutated, from a clean state" {
+  for language in python typescript; do
+    render diff "$language"
+    [[ $output == *"only the mutants in the source files that this pull request changes"*"clean state"* ]] || {
+      echo "$language: $output"
+      return 1
+    }
+  done
 }
