@@ -112,6 +112,11 @@ with_undetected() {
   [[ $output == *"those whose status differs from the weekly run"* ]]
 }
 
+@test "a diff run of typescript whose weekly result was discarded says why every mutant was tested" {
+  BASELINE=discarded render diff typescript
+  [[ $output == *"changes files that the weekly state of StrykerJS cannot follow"*"StrykerJS tested every mutant"* ]]
+}
+
 @test "a diff run of typescript with a weekly result says that the result was reused" {
   BASELINE=found render diff typescript
   [[ $output == *"reused the weekly run"* ]]

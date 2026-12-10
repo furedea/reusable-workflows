@@ -114,17 +114,18 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         env:
           MATCHED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+          STATE_PATH: ${{ steps.prepare.outputs.state-path }}
         run: |
           if [[ -z $MATCHED_KEY ]]; then
             echo "baseline=missing" >>"$GITHUB_OUTPUT"
             exit 0
           fi
           bash "$MUTATION_SCRIPTS/collect_undetected.sh" >"$OUTPUT_DIR/baseline.json"
-          # mutmut keeps cached results that some changes make stale (see python_state_is_stale.sh). Such a pull request
-          # tests every mutant, still compared with the weekly result.
+          # The tools keep cached results that some changes make stale (see state_is_stale.sh). Such a pull request tests
+          # every mutant, still compared with the weekly result.
           git diff --name-status --relative "$BASE_REF" HEAD >"$OUTPUT_DIR/changes.txt"
-          if [[ $LANGUAGE == python ]] && bash "$MUTATION_SCRIPTS/python_state_is_stale.sh" <"$OUTPUT_DIR/changes.txt"; then
-            rm -rf -- mutants
+          if bash "$MUTATION_SCRIPTS/state_is_stale.sh" <"$OUTPUT_DIR/changes.txt"; then
+            rm -rf -- "${GITHUB_WORKSPACE:?}/$STATE_PATH"
             echo "baseline=discarded" >>"$GITHUB_OUTPUT"
             exit 0
           fi

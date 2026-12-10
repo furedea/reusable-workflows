@@ -349,13 +349,13 @@ does not fail the job, and the job is not meant to be required: do not add it to
     state, the tool tests every mutant, which can take long; raise `timeout-minutes` or run `mutation-full.yml` once
     with `workflow_dispatch`. The job saves nothing, so a pull request cannot change the state that others restore.
     mutmut regenerates the mutants of a file only when the source file is newer than its mutants, so the job touches
-    the tracked files after restoring the state. mutmut's state keeps the kills of a deleted test and the mutants of a
-    deleted source file, and mutmut keeps its results when a helper module of the tests (a Python file in `tests/` or
-    `test/` that holds no tests) changes, and by default when `conftest.py` or a non-Python file (such as
-    `pyproject.toml` or `uv.lock`) changes. So for `python` a pull request that deletes or renames a file, or changes
-    such a file, in `working-directory` discards the state and tests every mutant, still comparing the result with
-    the weekly one. Documentation that mutmut ignores, such as `*.md` and `docs/`, keeps the state. Stryker re-tests
-    the mutants that a deleted test killed.
+    the tracked files after restoring the state. Neither tool sees a change to a helper module of the tests (a code
+    file in `tests/`, `test/` or `__tests__/` that is not a test file) or to a file that is not code (a snapshot, a
+    fixture, the lock file, a config file). mutmut also keeps the kills of a deleted test, the mutants of a deleted
+    source file, and by default its results after a change to `conftest.py`. A pull request that changes such a file
+    in `working-directory` (or, for `python`, deletes or renames any file) discards the state and tests every mutant,
+    still comparing the result with the weekly one. Documentation, such as `*.md` and `docs/`, keeps the state.
+    Stryker re-tests the mutants that a deleted test killed.
 
 The pull request's code runs only in the `mutate` job, which has `contents: read`. The job that posts runs only this
 repository's scripts, with the report as data in an environment variable.
