@@ -1,0 +1,6 @@
+src/lib.rs:2:5: replace is_adult -> bool with true
+src/lib.rs:6:5: replace double -> i32 with 0
+src/lib.rs:6:5: replace double -> i32 with 1
+src/lib.rs:6:5: replace double -> i32 with -1
+src/lib.rs:6:7: replace * with + in double
+src/lib.rs:6:7: replace * with / in double

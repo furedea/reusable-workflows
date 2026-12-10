@@ -1,0 +1,163 @@
+name: Mutation diff run (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: Language of the code base, which selects the tool (python, rust, go or typescript)
+        required: true
+        type: string
+      command-prefix:
+        description: Words that run the tool's command in the repository's environment, for example `nix develop --command uv run --locked`
+        required: true
+        type: string
+      setup-command:
+        description: Shell command run before the tool, for example the installation of the dependencies
+        required: false
+        type: string
+        default: ""
+      working-directory:
+        description: Directory of the project, relative to the repository root
+        required: false
+        type: string
+        default: .
+      timeout-minutes:
+        description: Time limit of the job that runs the tool
+        required: false
+        type: number
+        default: 60
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: mutation-diff-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.language }}-${{ inputs.working-directory }}
+  cancel-in-progress: true
+
+jobs:
+  mutate:
+    name: Run mutation testing
+    # Only same-repository pull requests that Dependabot did not open: the token of a fork's or of Dependabot's pull
+    # request cannot post the comment. The caller's other events skip it.
+    if: >-
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    env:
+      LANGUAGE: ${{ inputs.language }}
+      MODE: diff
+      COMMAND_PREFIX: ${{ inputs.command-prefix }}
+      SETUP_COMMAND: ${{ inputs.setup-command }}
+      WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      SCRIPTS_CHECKOUT: .mutation-scripts
+      # The checkout is the merge commit of the pull request, whose first parent is the base branch.
+      BASE_REF: HEAD^1
+      MARKER: "<!-- furedea/reusable-workflows mutation-diff ${{ inputs.language }} ${{ inputs.working-directory }} -->"
+    steps:
+      # Depth 2 fetches the base commit, the first parent of the merge commit.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # actions/checkout follows a symlink at its destination, and the caller's repository may hold one at this path.
+      - name: Remove a scripts directory that the caller's repository holds
+        run: rm -rf -- "$SCRIPTS_CHECKOUT"
+
+      # The scripts of this workflow at its own commit. Checked out after the caller's repository because a checkout into
+      # the workspace root replaces the workspace.
+      - name: Checkout the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ${{ env.SCRIPTS_CHECKOUT }}
+          sparse-checkout: scripts/mutation
+          persist-credentials: false
+
+      # The steps below run in the working directory, so the scripts and the outputs get absolute paths.
+      - name: Prepare
+        run: |
+          {
+            echo "MUTATION_SCRIPTS=$GITHUB_WORKSPACE/$SCRIPTS_CHECKOUT/scripts/mutation"
+            echo "OUTPUT_DIR=$RUNNER_TEMP/mutation"
+          } >>"$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/mutation"
+          bash "$SCRIPTS_CHECKOUT/scripts/mutation/prepare.sh"
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+
+      - name: Set up the project
+        if: inputs.setup-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        run: bash -c "$SETUP_COMMAND"
+
+      - name: Run the mutation tool
+        id: tool
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          status=0
+          bash "$MUTATION_SCRIPTS/run_tool.sh" || status=$?
+          echo "status=$status" >>"$GITHUB_OUTPUT"
+
+      # A failed tool run is reported in the comment and does not fail the job: the result is advice for the review.
+      - name: Render the report
+        id: report
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          TOOL_STATUS: ${{ steps.tool.outputs.status }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # mutmut leaves the mutants of the other files unchecked; keep the files that this pull request changes.
+          changed_args=()
+          if [[ ($LANGUAGE == python || $LANGUAGE == typescript) && -f $OUTPUT_DIR/changed.txt ]]; then
+            changed_args=("$OUTPUT_DIR/changed.txt")
+          fi
+          bash "$MUTATION_SCRIPTS/collect_undetected.sh" "${changed_args[@]}" >"$OUTPUT_DIR/result.json"
+          bash "$MUTATION_SCRIPTS/render_report.sh" "$OUTPUT_DIR/result.json" >"$OUTPUT_DIR/report.md"
+          cat "$OUTPUT_DIR/report.md" >>"$GITHUB_STEP_SUMMARY"
+          delimiter="report-$(uuidgen)"
+          {
+            echo "report<<$delimiter"
+            cat "$OUTPUT_DIR/report.md"
+            echo "$delimiter"
+          } >>"$GITHUB_OUTPUT"
+
+  comment:
+    name: Comment on the pull request
+    needs: mutate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      SCRIPTS_CHECKOUT: .mutation-scripts
+    steps:
+      - name: Checkout the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ${{ env.SCRIPTS_CHECKOUT }}
+          sparse-checkout: scripts/mutation
+          persist-credentials: false
+
+      - name: Post the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MARKER: "<!-- furedea/reusable-workflows mutation-diff ${{ inputs.language }} ${{ inputs.working-directory }} -->"
+          REPORT: ${{ needs.mutate.outputs.report }}
+        run: bash "$SCRIPTS_CHECKOUT/scripts/mutation/post_comment.sh"

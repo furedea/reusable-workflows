@@ -70,9 +70,10 @@ jobs:
       adr-dir: tests/adr-lint/fixtures/madr-from
       madr-from: 2
 
-  # Runs the scripts of adr-lint.yml on generated repositories, for a passing and a failing case of each
-  # condition (a reusable workflow cannot be called here on a failing fixture without failing all-green).
-  adr-lint-files:
+  # Runs the bats tests of the scripts of the reusable workflows: those of adr-lint.yml on generated repositories, for a
+  # passing and a failing case of each condition (a reusable workflow cannot be called here on a failing fixture without
+  # failing all-green), and those of mutation-full.yml and mutation-diff.yml on the result files of real tool runs.
+  script-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -89,7 +90,7 @@ jobs:
       - name: Install Nix
         uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
 
-      - name: Test the ADR file checks
+      - name: Run the bats tests
         run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#bats" -- --recursive tests/
 
   ast-grep:
@@ -121,7 +122,7 @@ jobs:
       - nix-setup
       - adr-lint
       - adr-lint-madr-from
-      - adr-lint-files
+      - script-tests
       - ast-grep
       - claude-review
       - codex-review
