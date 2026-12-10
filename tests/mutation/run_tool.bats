@@ -5,6 +5,7 @@
 readonly SCRIPTS_DIR="$BATS_TEST_DIRNAME/../../scripts/mutation"
 
 setup() {
+  # Global on purpose: run_tool puts it first on PATH.
   readonly fake_bin="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$fake_bin" "$BATS_TEST_TMPDIR/out"
   cat >"$fake_bin/fake-env" <<'SH'
