@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/furedea/reusable-workflows/compare/v3.1.0...v3.2.0) (2026-12-18)
+
+
+### Features
+
+* **base-tests:** run the tests of the base commit against a pull request ([#48](https://github.com/furedea/reusable-workflows/issues/48)) ([63cbbba](https://github.com/furedea/reusable-workflows/commit/63cbbba3556f028dec0e52b35006219b72eaab66))
+
 ## [3.1.0](https://github.com/furedea/reusable-workflows/compare/v3.0.0...v3.1.0) (2026-12-10)
 
 
