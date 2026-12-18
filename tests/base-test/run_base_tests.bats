@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
-# Tests of scripts/base-tests/run_base_tests.sh with a fake command prefix that records the command line it would run,
+# Tests of scripts/base-test/run_base_tests.sh with a fake command prefix that records the command line it would run,
 # so that the words of the caller are tested without running a test suite.
 
-readonly SCRIPTS_DIR="$BATS_TEST_DIRNAME/../../scripts/base-tests"
+readonly SCRIPTS_DIR="$BATS_TEST_DIRNAME/../../scripts/base-test"
 
 setup() {
   # Global on purpose: run_base_tests puts it first on PATH.

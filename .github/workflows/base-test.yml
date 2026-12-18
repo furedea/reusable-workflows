@@ -45,7 +45,7 @@ defaults:
     shell: bash
 
 concurrency:
-  group: base-tests-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.working-directory }}-${{ inputs.test-command }}
+  group: base-test-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.working-directory }}-${{ inputs.test-command }}
   cancel-in-progress: true
 
 jobs:
@@ -62,7 +62,7 @@ jobs:
       - name: No-op
         run: "true"
 
-  base-tests:
+  base-test:
     name: Run the tests of the base commit
     needs: should-check
     if: needs.should-check.outputs.check == 'true'
@@ -76,8 +76,8 @@ jobs:
       COMMAND_PREFIX: ${{ inputs.command-prefix }}
       SETUP_COMMAND: ${{ inputs.setup-command }}
       WORKING_DIRECTORY: ${{ inputs.working-directory }}
-      SCRIPTS_CHECKOUT: .base-tests-scripts
-      BASE_TESTS_SCRIPTS: ${{ github.workspace }}/.base-tests-scripts/scripts/base-tests
+      SCRIPTS_CHECKOUT: .base-test-scripts
+      BASE_TESTS_SCRIPTS: ${{ github.workspace }}/.base-test-scripts/scripts/base-test
       # The commit of the base branch that the pull request event carries.
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
@@ -100,7 +100,7 @@ jobs:
           repository: ${{ job.workflow_repository }}
           ref: ${{ job.workflow_sha }}
           path: ${{ env.SCRIPTS_CHECKOUT }}
-          sparse-checkout: scripts/base-tests
+          sparse-checkout: scripts/base-test
           persist-credentials: false
 
       # Before anything is installed, so that a wrong test path fails in seconds, and before the tests run, so that they
