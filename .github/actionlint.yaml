@@ -1,11 +1,11 @@
 # actionlint 1.7.12 does not know the documented job.workflow_repository and job.workflow_sha (rhysd/actionlint#707,
-# #757). adr-lint.yml, base-tests.yml, mutation-full.yml and mutation-diff.yml need them to check out their own scripts.
+# #757). adr-lint.yml, base-test.yml, mutation-full.yml and mutation-diff.yml need them to check out their own scripts.
 # Drop this file once actionlint knows them.
 paths:
   .github/workflows/adr-lint.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type'
-  .github/workflows/base-tests.yml:
+  .github/workflows/base-test.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type'
   .github/workflows/mutation-full.yml:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
-# Tests of scripts/base-tests/restore_base_tests.sh: the tests that come back from the base commit, the pull request's
+# Tests of scripts/base-test/restore_base_tests.sh: the tests that come back from the base commit, the pull request's
 # test files that go away, and the paths that the script rejects.
 
-readonly SCRIPTS_DIR="$BATS_TEST_DIRNAME/../../scripts/base-tests"
+readonly SCRIPTS_DIR="$BATS_TEST_DIRNAME/../../scripts/base-test"
 
 setup() {
   cd "$BATS_TEST_TMPDIR" || return

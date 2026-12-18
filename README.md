@@ -13,7 +13,7 @@ Shared workflows, called from the `ci.yml` of other repositories (each has a sec
 - `dependency-review.yml`
 - `nix-check.yml`
 - `adr-lint.yml`
-- `base-tests.yml`
+- `base-test.yml`
 - `mutation-full.yml` and `mutation-diff.yml` (`mutation-full.yml` from a scheduled workflow instead of `ci.yml`)
 - `release-pr.yml`
 - `release-publish.yml`
@@ -305,7 +305,7 @@ the scripts through the flake's treefmt (`checks.formatting`).
 `flake.lock`, does not know these documented properties (rhysd/actionlint#707, #757). Remove the file once actionlint
 does.
 
-## base-tests.yml
+## base-test.yml
 
 Runs the caller's test command on the tests of the pull request's base commit, so that a pull request that deletes,
 relaxes or bends the tests it breaks fails this check instead of passing auto-merge. The checkout is the merge commit of
@@ -342,8 +342,8 @@ and one that it deletes or renames comes back at its base path.
 
 ```yaml
 jobs:
-    base-tests:
-        uses: furedea/reusable-workflows/.github/workflows/base-tests.yml@<full-commit-sha> # <ref>
+    base-test:
+        uses: furedea/reusable-workflows/.github/workflows/base-test.yml@<full-commit-sha> # <ref>
         permissions:
             contents: read
         with:
@@ -360,10 +360,10 @@ out of the run; a run that restores no path at all fails. Glob characters are li
 with that name, not a character class. The pull request's version of a path is removed before the base version is
 restored, so a test file that the pull request adds, renames or moves never joins the run.
 
-The job checks out the caller's repository, then the scripts of `scripts/base-tests` at the commit of the called
-workflow (`job.workflow_repository` at `job.workflow_sha`) into the hidden directory `.base-tests-scripts`, as
+The job checks out the caller's repository, then the scripts of `scripts/base-test` at the commit of the called
+workflow (`job.workflow_repository` at `job.workflow_sha`) into the hidden directory `.base-test-scripts`, as
 `adr-lint.yml` and the mutation workflows do. `ci.yml` calls the workflow on `tests/adr-lint/fixtures/valid`, and the
-bats tests in `tests/base-tests` run the scripts on generated repositories: a passing and a failing case of each
+bats tests in `tests/base-test` run the scripts on generated repositories: a passing and a failing case of each
 condition above.
 
 ## mutation-full.yml and mutation-diff.yml
@@ -647,7 +647,7 @@ Renovate updates each pin through the `customManagers` in `renovate.json`:
     revision in all three files to the head of `nixos-unstable` in one pull request.
 - `mutation-full.yml` and `mutation-diff.yml` run the caller's tools, which the caller pins (for example in its
     `flake.lock`, `uv.lock`, `go.mod` or `pnpm-lock.yaml`).
-- `base-tests.yml` runs the caller's test command, so the tool versions are the caller's (its flake, lock files and
+- `base-test.yml` runs the caller's test command, so the tool versions are the caller's (its flake, lock files and
     config); with `setup-nix` Nix comes from the `install-nix-action` pin above.
 - `gha-audit.yml`: zizmor `version: 1.32.0`. The pinned SHA of `zizmor-action` carries a lockfile with hashes, so
     this version fixes the content of zizmor as well.
