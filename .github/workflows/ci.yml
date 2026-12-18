@@ -70,9 +70,20 @@ jobs:
       adr-dir: tests/adr-lint/fixtures/madr-from
       madr-from: 2
 
+  # Calls it on a fixture directory already on main: the restore and command run end to end, while restore edge cases
+  # are covered by the bats tests in tests/base-tests (a failing fixture would fail all-green).
+  base-tests:
+    uses: ./.github/workflows/base-tests.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+    with:
+      test-paths: tests/adr-lint/fixtures/valid
+      test-command: test -d tests/adr-lint/fixtures/valid
+
   # Runs the bats tests of the scripts of the reusable workflows: those of adr-lint.yml on generated repositories, for a
   # passing and a failing case of each condition (a reusable workflow cannot be called here on a failing fixture without
-  # failing all-green), and those of mutation-full.yml and mutation-diff.yml on the result files of real tool runs.
+  # failing all-green), those of mutation-full.yml and mutation-diff.yml on the result files of real tool runs, and
+  # those of base-tests.yml on generated repositories.
   script-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -122,6 +133,7 @@ jobs:
       - nix-setup
       - adr-lint
       - adr-lint-madr-from
+      - base-tests
       - script-tests
       - ast-grep
       - claude-review

@@ -1,0 +1,122 @@
+name: Base tests check (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      test-command:
+        description: Words that run the test suite, for example `pytest` (split on whitespace, no shell quoting)
+        required: true
+        type: string
+      test-paths:
+        description: Test files and directories of the base commit, one per line, relative to the repository root
+        required: false
+        type: string
+        default: tests/
+      command-prefix:
+        description: Words that run the test command in the repository's environment, for example `nix develop --command`
+        required: false
+        type: string
+        default: ""
+      setup-command:
+        description: Shell command run before the tests, for example the installation of the dependencies
+        required: false
+        type: string
+        default: ""
+      setup-nix:
+        description: Install Nix before the setup command and the tests
+        required: false
+        type: boolean
+        default: false
+      working-directory:
+        description: Directory of the project, relative to the repository root, where the tests run
+        required: false
+        type: string
+        default: .
+      timeout-minutes:
+        description: Time limit of the job that runs the tests
+        required: false
+        type: number
+        default: 30
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: base-tests-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.working-directory }}-${{ inputs.test-command }}
+  cancel-in-progress: true
+
+jobs:
+  # Only a pull request has a base commit. This job always succeeds so that the caller's job is reported as success and
+  # not as skipped, as the should-review job of dependency-review.yml is (a skipped required check hides the result).
+  should-check:
+    name: Decide whether to check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    permissions: {}
+    outputs:
+      check: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: No-op
+        run: "true"
+
+  base-tests:
+    name: Run the tests of the base commit
+    needs: should-check
+    if: needs.should-check.outputs.check == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    env:
+      TEST_COMMAND: ${{ inputs.test-command }}
+      TEST_PATHS: ${{ inputs.test-paths }}
+      COMMAND_PREFIX: ${{ inputs.command-prefix }}
+      SETUP_COMMAND: ${{ inputs.setup-command }}
+      WORKING_DIRECTORY: ${{ inputs.working-directory }}
+      SCRIPTS_CHECKOUT: .base-tests-scripts
+      BASE_TESTS_SCRIPTS: ${{ github.workspace }}/.base-tests-scripts/scripts/base-tests
+      # The commit of the base branch that the pull request event carries.
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      # The full history holds the base commit: the checkout is the merge commit, whose branches are fetched here, and
+      # the base commit of the event is on one of them.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # actions/checkout follows a symlink at its destination, and the caller's repository may hold one at this path.
+      - name: Remove a scripts directory that the caller's repository holds
+        run: rm -rf -- "$SCRIPTS_CHECKOUT"
+
+      # The scripts of this workflow at its own commit, into a hidden directory that the tests do not collect.
+      - name: Checkout the scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: ${{ env.SCRIPTS_CHECKOUT }}
+          sparse-checkout: scripts/base-tests
+          persist-credentials: false
+
+      # Before anything is installed, so that a wrong test path fails in seconds, and before the tests run, so that they
+      # see the tests of the base commit and not the pull request's.
+      - name: Restore the tests of the base commit
+        run: bash "$BASE_TESTS_SCRIPTS/restore_base_tests.sh"
+
+      - name: Install Nix
+        if: inputs.setup-nix
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+
+      - name: Set up the project
+        if: inputs.setup-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        run: bash -c "$SETUP_COMMAND"
+
+      - name: Run the tests of the base commit
+        working-directory: ${{ inputs.working-directory }}
+        run: bash "$BASE_TESTS_SCRIPTS/run_base_tests.sh"
