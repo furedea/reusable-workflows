@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.0](https://github.com/furedea/reusable-workflows/compare/v3.2.0...v3.3.0) (2026-12-19)
+
+
+### Features
+
+* **claude-review:** run review on Fable 5.2 at medium effort ([#51](https://github.com/furedea/reusable-workflows/issues/51)) ([6f47457](https://github.com/furedea/reusable-workflows/commit/6f47457f4de473b9575f4e7a65de9b475d1cc3c7))
+
 ## [3.2.0](https://github.com/furedea/reusable-workflows/compare/v3.1.0...v3.2.0) (2026-12-18)
 
 
