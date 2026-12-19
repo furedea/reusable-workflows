@@ -13,7 +13,6 @@ Shared workflows, called from the `ci.yml` of other repositories (each has a sec
 - `dependency-review.yml`
 - `nix-check.yml`
 - `adr-lint.yml`
-- `base-test.yml`
 - `mutation-full.yml` and `mutation-diff.yml` (`mutation-full.yml` from a scheduled workflow instead of `ci.yml`)
 - `release-pr.yml`
 - `release-publish.yml`
@@ -305,67 +304,6 @@ the scripts through the flake's treefmt (`checks.formatting`).
 `flake.lock`, does not know these documented properties (rhysd/actionlint#707, #757). Remove the file once actionlint
 does.
 
-## base-test.yml
-
-Runs the caller's test command on the tests of the pull request's base commit, so that a pull request that deletes,
-relaxes or bends the tests it breaks fails this check instead of passing auto-merge. The checkout is the merge commit of
-the pull request, that is, the pull request's implementation on the current base branch, and every path of `test-paths`
-is replaced by its version at `github.event.pull_request.base.sha`: a test file that the pull request adds is removed,
-and one that it deletes or renames comes back at its base path.
-
-- **When it runs.** Only on `pull_request` events. The `should-check` job runs on every event and succeeds, so the
-    caller's job is never reported as skipped (the pattern of `dependency-review.yml`).
-- **What a failure means.** The base tests do not pass against this implementation: it removes or relaxes a test that
-    the change relies on, or changes behaviour that the tests pin. That is a manual review, not something to fix by
-    editing the tests in the same pull request. Keep the job out of `all-green`: with it there, a behaviour change that
-    the base tests reject would block the manual merge too. The auto-merge decision reads this job's result instead.
-- **What it cannot see.** Only `test-paths` is restored. Test configuration (pytest settings, a vitest config, the test
-    targets of `Cargo.toml`) and test helpers outside those paths stay the pull request's, so a pull request can still
-    weaken a suite by editing them; suppression-directive checks and review cover that case.
-- **Forks and Dependabot.** The job needs `contents: read` and posts nothing, so it runs for every pull request,
-    including a fork's and Dependabot's (unlike `mutation-diff.yml`), and its token cannot write.
-- **History.** The checkout fetches the full history (`fetch-depth: 0`), because the base commit of the event must be in
-    the object database; a base branch that a force-push rewrote fails with an error instead of quietly checking other
-    tests.
-- **Nix.** `setup-nix` installs Nix with `install-nix-action`, without the store cache of the `nix-setup` composite
-    action, as the other reusable workflows do; a caller that needs the cache keeps its own job.
-
-| Input               | Default    | Meaning                                                                          |
-| ------------------- | ---------- | -------------------------------------------------------------------------------- |
-| `test-command`      | (required) | Words that run the test suite, split on whitespace (no shell quoting)            |
-| `test-paths`        | `tests/`   | Test files and directories of the base commit, one per line, repository-relative |
-| `command-prefix`    | `""`       | Words before the test command, for example `nix develop --command`               |
-| `setup-command`     | `""`       | Shell command run in `working-directory` before the tests, when not empty        |
-| `setup-nix`         | `false`    | Install Nix before the setup command and the tests                               |
-| `working-directory` | `.`        | Directory where the tests run, relative to the repository root                   |
-| `timeout-minutes`   | `30`       | Time limit of the job                                                            |
-
-```yaml
-jobs:
-    base-test:
-        uses: furedea/reusable-workflows/.github/workflows/base-test.yml@<full-commit-sha> # <ref>
-        permissions:
-            contents: read
-        with:
-            test-command: pytest
-            command-prefix: nix develop --command uv run --frozen
-            setup-nix: true
-```
-
-The lines of `test-paths` are validated before anything is removed: each is canonical and repository-relative (no
-absolute path, no `.`, `..`, `//` or `.git` component; a trailing `/` names the same directory, and the default carries
-one), and no directory above it is a symlink, because `rm -rf` and `git checkout` would follow one. A path that the base
-commit does not have is removed from the checkout with a warning, so a test file that only the pull request adds stays
-out of the run; a run that restores no path at all fails. Glob characters are literal: `tests/[id]` is the directory
-with that name, not a character class. The pull request's version of a path is removed before the base version is
-restored, so a test file that the pull request adds, renames or moves never joins the run.
-
-The job checks out the caller's repository, then the scripts of `scripts/base-test` at the commit of the called
-workflow (`job.workflow_repository` at `job.workflow_sha`) into the hidden directory `.base-test-scripts`, as
-`adr-lint.yml` and the mutation workflows do. `ci.yml` calls the workflow on `tests/adr-lint/fixtures/valid`, and the
-bats tests in `tests/base-test` run the scripts on generated repositories: a passing and a failing case of each
-condition above.
-
 ## mutation-full.yml and mutation-diff.yml
 
 Mutation testing of the caller's code with the tool of its language, which the caller's repository provides (the
@@ -647,8 +585,6 @@ Renovate updates each pin through the `customManagers` in `renovate.json`:
     revision in all three files to the head of `nixos-unstable` in one pull request.
 - `mutation-full.yml` and `mutation-diff.yml` run the caller's tools, which the caller pins (for example in its
     `flake.lock`, `uv.lock`, `go.mod` or `pnpm-lock.yaml`).
-- `base-test.yml` runs the caller's test command, so the tool versions are the caller's (its flake, lock files and
-    config); with `setup-nix` Nix comes from the `install-nix-action` pin above.
 - `gha-audit.yml`: zizmor `version: 1.32.0`. The pinned SHA of `zizmor-action` carries a lockfile with hashes, so
     this version fixes the content of zizmor as well.
 - Nix and the Claude CLI are pinned by the SHA of the action that installs them (`install-nix-action` v31.11.3
