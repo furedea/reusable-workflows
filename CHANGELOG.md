@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.0.0](https://github.com/furedea/reusable-workflows/compare/v3.3.0...v4.0.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* retire the base-test workflow ([#53](https://github.com/furedea/reusable-workflows/issues/53))
+
+### Features
+
+* add shared review-gate and auto-merge workflows ([#55](https://github.com/furedea/reusable-workflows/issues/55)) ([ec0790e](https://github.com/furedea/reusable-workflows/commit/ec0790ef0187b91f53c9980ef1bd219eb7d30a01))
+* retire the base-test workflow ([#53](https://github.com/furedea/reusable-workflows/issues/53)) ([77f1e38](https://github.com/furedea/reusable-workflows/commit/77f1e38acea152b4f185dcbb748dabb2ccf3d598))
+
 ## [3.3.0](https://github.com/furedea/reusable-workflows/compare/v3.2.0...v3.3.0) (2026-12-19)
 
 
