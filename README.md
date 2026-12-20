@@ -376,9 +376,12 @@ jobs:
       app_private_key: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
 ```
 
-The reusable workflow serializes runs per repository. An explicit `pull-request-number` takes precedence
-over the PRs associated with the run. If that list is empty, it scans open PRs for the exact `head-sha`
-(defaulting to the run's head SHA). No match is a no-op.
+The reusable workflow serializes runs per repository. An explicit `pull-request-number` inspects only that
+PR. On `workflow_run`, it prioritizes PRs associated with the run (or open PRs matching `head-sha`,
+defaulting to the run's head SHA) and then sweeps remaining open non-draft PRs in ascending number order,
+stopping as soon as a PR merges. That way a pending run superseded by repository-wide concurrency cannot
+strand another eligible PR, while `--update-next-behind` advances the next behind candidate cleanly. No
+open candidates is a no-op.
 
 The [pinned CLI](https://github.com/furedea/agent-platform/blob/08a470f0086379e3e91c4348b52d195b963279b9/docs/auto_merge.md)
 fetches the current head and rechecks the policy, change limits, required checks, unresolved threads and
