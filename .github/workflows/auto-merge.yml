@@ -1,0 +1,119 @@
+name: Auto-merge (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      app-client-id:
+        description: Client ID of the auto-merge GitHub App
+        required: true
+        type: string
+      pull-request-number:
+        description: Inspect just this pull request instead of resolving the workflow run
+        required: false
+        type: number
+      head-sha:
+        description: Head SHA for the open pull request lookup (defaults to the workflow run head)
+        required: false
+        type: string
+      config-path:
+        description: Relative path to the JSON policy in the reusable workflow repository
+        required: false
+        type: string
+        default: config/auto_merge.json
+    secrets:
+      app_private_key:
+        description: Private key of the auto-merge GitHub App
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: auto-merge-${{ github.repository }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  auto-merge:
+    name: auto-merge
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {}
+    env:
+      AGENT_PLATFORM_REV: 08a470f0086379e3e91c4348b52d195b963279b9
+      POLICY: .auto-merge/${{ inputs.config-path }}
+    steps:
+      # actionlint 1.7.12 does not know job.workflow_repository or job.workflow_sha yet.
+      # An empty checkout input could fall back to the caller's repository or ref.
+      - name: Require the reusable job's identity and a literal relative policy path
+        id: source
+        env:
+          SOURCE_REPO: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          SOURCE_SHA: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          CONFIG_PATH: ${{ inputs.config-path }}
+        run: |
+          [[ -n "$SOURCE_REPO" && "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CONFIG_PATH" =~ ^([a-zA-Z0-9_.-]+/)*[a-zA-Z0-9_.-]+\.json$ && "/$CONFIG_PATH/" != */../* ]]
+          printf 'repository=%s\nsha=%s\n' "$SOURCE_REPO" "$SOURCE_SHA" >>"$GITHUB_OUTPUT"
+          rm -rf -- .auto-merge
+
+      - name: Create a token for the calling repository
+        id: app-token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.app_private_key }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+
+      - name: Checkout the policy and helpers at the reusable workflow commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ steps.source.outputs.repository }}
+          ref: ${{ steps.source.outputs.sha }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: .auto-merge
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /${{ inputs.config-path }}
+            /scripts/auto-merge/build_cli.sh
+            /scripts/auto-merge/merge.sh
+          persist-credentials: false
+
+      - name: Restore gh-auto-merge
+        id: cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gh-auto-merge
+          key: gh-auto-merge-${{ runner.os }}-${{ runner.arch }}-${{ env.AGENT_PLATFORM_REV }}
+
+      - name: Install Nix
+        if: steps.cli.outputs.cache-hit != 'true'
+        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+        with:
+          github_access_token: ${{ steps.app-token.outputs.token }}
+
+      - name: Build gh-auto-merge for reuse without Nix
+        if: steps.cli.outputs.cache-hit != 'true'
+        run: bash .auto-merge/scripts/auto-merge/build_cli.sh
+
+      - name: Cache gh-auto-merge
+        if: steps.cli.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/gh-auto-merge
+          key: ${{ steps.cli.outputs.cache-primary-key }}
+
+      - name: Recheck eligibility and merge at the inspected head
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR_NUMBER: ${{ inputs.pull-request-number || '' }}
+          HEAD_SHA: ${{ inputs.head-sha || github.event.workflow_run.head_sha }}
+        run: PATH="$RUNNER_TEMP/gh-auto-merge:$PATH" bash .auto-merge/scripts/auto-merge/merge.sh

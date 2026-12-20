@@ -74,12 +74,13 @@ jobs:
   # if used as workflow fixtures. The mutation tests use result files from real tool runs.
   script-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
       # The nixpkgs revision of the reusable workflows; Renovate updates it.
       NIXPKGS_REV: f9a75f41be3a74eab55d3a7679d34ad6cc0da977
+      AGENT_PLATFORM_REV: 08a470f0086379e3e91c4348b52d195b963279b9
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,6 +92,11 @@ jobs:
 
       - name: Run the bats tests
         run: nix run "github:NixOS/nixpkgs/$NIXPKGS_REV#bats" -- --recursive tests/
+
+      - name: Validate the shared policy with the packaged CLI
+        run: |
+          bash scripts/auto-merge/build_cli.sh
+          "$RUNNER_TEMP/gh-auto-merge/gh-auto-merge" config validate --config config/auto_merge.json
 
   ast-grep:
     uses: ./.github/workflows/ast-grep.yml # zizmor: ignore[self-repository]
