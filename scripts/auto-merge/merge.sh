@@ -14,8 +14,9 @@ else
   fi
 fi
 
-numbers=$(jq -r '.[] | if type == "number" and . > 0 and floor == . then . else error("invalid PR number") end' <<<"$candidates")
+NUMBERS=$(jq -r '.[] | if type == "number" and . > 0 and floor == . then . else error("invalid PR number") end' <<<"$candidates")
+readonly NUMBERS
 while IFS= read -r pr; do
   [[ -n "$pr" ]] || continue
   gh-auto-merge merge --repo "$GITHUB_REPOSITORY" --number "$pr" --config "$POLICY" --update-next-behind --json
-done <<<"$numbers"
+done <<<"$NUMBERS"

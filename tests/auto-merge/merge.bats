@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
 # Resolve workflow_run candidates without trusting PR content or losing API errors.
 
+readonly SCRIPT="$BATS_TEST_DIRNAME/../../scripts/auto-merge/merge.sh"
+
 setup() {
-  SCRIPT="$BATS_TEST_DIRNAME/../../scripts/auto-merge/merge.sh"
   export GITHUB_EVENT_PATH="$BATS_TEST_TMPDIR/event.json"
   export GITHUB_REPOSITORY=owner/repo POLICY="policy file.json"
   export HEAD_SHA=0123456789abcdef0123456789abcdef01234567 PR_NUMBER=''

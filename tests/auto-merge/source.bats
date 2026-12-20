@@ -6,10 +6,11 @@ setup() {
   export SOURCE_REPO=owner/workflows SOURCE_SHA=0123456789abcdef0123456789abcdef01234567
   export CONFIG_PATH=config/auto_merge.json GITHUB_OUTPUT="$BATS_TEST_TMPDIR/output"
   cd "$BATS_TEST_TMPDIR"
-  for job in review-gate auto-merge; do
+  local _job
+  for _job in review-gate auto-merge; do
     ruby -ryaml -e 'puts YAML.load_file(ARGV[0]).fetch("jobs").fetch(ARGV[1]).fetch("steps")
       .find { |step| step["id"] == "source" }.fetch("run")' \
-      "$BATS_TEST_DIRNAME/../../.github/workflows/$job.yml" "$job" >"$job.sh"
+      "$BATS_TEST_DIRNAME/../../.github/workflows/$_job.yml" "$_job" >"$_job.sh"
   done
 }
 

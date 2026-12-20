@@ -65,11 +65,17 @@ jobs:
             /scripts/auto-merge/build_cli.sh
           persist-credentials: false
 
+      # The cache version includes the path. Repackage when the Linux loader or wrapper changes.
+      - name: Select the CLI cache directory
+        env:
+          BUILD_HASH: ${{ hashFiles('.auto-merge/scripts/auto-merge/build_cli.sh') }}
+        run: echo "CLI_DIR=$RUNNER_TEMP/gh-auto-merge-${BUILD_HASH:?}" >>"$GITHUB_ENV"
+
       - name: Restore gh-auto-merge
         id: cli
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/gh-auto-merge
+          path: ${{ env.CLI_DIR }}
           key: gh-auto-merge-${{ runner.os }}-${{ runner.arch }}-${{ env.AGENT_PLATFORM_REV }}
 
       - name: Install Nix
@@ -85,7 +91,7 @@ jobs:
         if: steps.cli.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/gh-auto-merge
+          path: ${{ env.CLI_DIR }}
           key: ${{ steps.cli.outputs.cache-primary-key }}
 
       - name: Check approval or static eligibility
@@ -94,5 +100,5 @@ jobs:
           PR_NUMBER: ${{ inputs.pull-request-number || github.event.pull_request.number }}
           APPROVER: ${{ inputs.approver }}
         run: |
-          "$RUNNER_TEMP/gh-auto-merge/gh-auto-merge" review-gate --repo "$GITHUB_REPOSITORY" \
+          "$CLI_DIR/gh-auto-merge" review-gate --repo "$GITHUB_REPOSITORY" \
             --number "$PR_NUMBER" --config "$POLICY" --approver "$APPROVER" --json
