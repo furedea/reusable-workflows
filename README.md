@@ -4,7 +4,7 @@ Reusable GitHub Actions workflows (`on: workflow_call`) shared by furedea reposi
 
 ## Workflows in this repository
 
-Shared workflows, called from the `ci.yml` of other repositories (each has a section below):
+Shared workflows, called from other repositories (each has a section below):
 
 - `ast-grep.yml`
 - `claude-review.yml`
@@ -13,6 +13,7 @@ Shared workflows, called from the `ci.yml` of other repositories (each has a sec
 - `dependency-review.yml`
 - `nix-check.yml`
 - `adr-lint.yml`
+- `review-gate.yml` and `auto-merge.yml` (separate callers alongside `ci.yml`)
 - `mutation-full.yml` and `mutation-diff.yml` (`mutation-full.yml` from a scheduled workflow instead of `ci.yml`)
 - `release-pr.yml`
 - `release-publish.yml`
@@ -21,8 +22,8 @@ Composite action, called as a step: `.github/actions/nix-setup` (see "nix-setup 
 
 Workflows for this repository only, not meant to be called from elsewhere:
 
-- `ci.yml` calls the shared workflows above and runs `nix-setup`, so that a pull request here tests its own
-    versions, and gates merging on `all-green`.
+- `ci.yml` exercises the shared CI workflows and `nix-setup`, runs the script tests, validates the auto-merge
+    policy with the packaged CLI and gates merging on `all-green`.
 - `release-please.yml` creates release PRs and `vX.Y.Z` tags by calling `release-pr.yml`.
 
 Workflow file names use kebab-case, as GitHub Actions and release-please-action do (`ls-lint` enforces it).
@@ -303,6 +304,100 @@ the scripts through the flake's treefmt (`checks.formatting`).
 `job.workflow_sha` in `adr-lint.yml`: actionlint 1.7.12, which this repository's treefmt runs from the nixpkgs of
 `flake.lock`, does not know these documented properties (rhysd/actionlint#707, #757). Remove the file once actionlint
 does.
+
+## review-gate.yml and auto-merge.yml
+
+Pin both callers to the same reviewed release. They use [config/auto_merge.json](config/auto_merge.json)
+and helpers from the commit defining the reusable job. Neither checks out the caller's code or consumes
+artifacts from a PR. The optional `config-path` selects a relative JSON file in that same commit.
+Keep the caller workflows, approver and App credentials under trusted control.
+
+### Review gate
+
+Add `.github/workflows/review-gate.yml` alongside CI. Set the repository variable `REVIEW_APPROVER` to
+the trusted GitHub login without `@`. The required `approver` input selects that reviewer. The optional
+`pull-request-number` overrides the number from the PR or review event.
+
+```yaml
+name: Review gate
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled, ready_for_review, converted_to_draft]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  review-gate:
+    uses: furedea/reusable-workflows/.github/workflows/review-gate.yml@<full-commit-sha> # vX.Y.Z
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      approver: ${{ vars.REVIEW_APPROVER }}
+```
+
+Require `review-gate` and `all-green` independently in the base branch ruleset. Confirm the check names
+and publisher in the caller before changing its approval rules. A review reruns only the gate. It uses
+the read-only Actions token and accepts either the named reviewer's current approval on the exact head
+or static eligibility under the shared policy. It never waits for checks or mergeability. For example,
+an approved `feat:` PR can pass the gate and still needs a manual merge.
+
+### Auto-merge
+
+Install the auto-merge GitHub App on the caller. Grant Contents and Pull requests write access and Checks
+and Commit statuses read access. Set the repository variable `AUTO_MERGE_APP_CLIENT_ID` and secret
+`AUTO_MERGE_APP_PRIVATE_KEY`. Put this caller in `.github/workflows/auto-merge.yml` on the default branch.
+Match the two workflow names to the callers' `name` fields.
+
+```yaml
+name: Auto-merge
+
+on:
+  workflow_run:
+    workflows: [CI, Review gate]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'pull_request' ||
+       github.event.workflow_run.event == 'pull_request_review')
+    uses: furedea/reusable-workflows/.github/workflows/auto-merge.yml@<full-commit-sha> # vX.Y.Z
+    permissions: {}
+    with:
+      app-client-id: ${{ vars.AUTO_MERGE_APP_CLIENT_ID }}
+    secrets:
+      app_private_key: ${{ secrets.AUTO_MERGE_APP_PRIVATE_KEY }}
+```
+
+The reusable workflow serializes runs per repository. An explicit `pull-request-number` inspects only that
+PR. On `workflow_run`, it prioritizes PRs associated with the run (or open PRs matching `head-sha`,
+defaulting to the run's head SHA) and then sweeps remaining open non-draft PRs in ascending number order,
+stopping as soon as a PR merges. That way a pending run superseded by repository-wide concurrency cannot
+strand another eligible PR, while `--update-next-behind` advances the next behind candidate cleanly. No
+open candidates is a no-op.
+
+The [pinned CLI](https://github.com/furedea/agent-platform/blob/08a470f0086379e3e91c4348b52d195b963279b9/docs/auto_merge.md)
+fetches the current head and rechecks the policy, change limits, required checks, unresolved threads and
+mergeability. Only qualifying docs, test, refactor and Renovate PRs can merge. Renovate also needs a
+successful `dependency-review`. The `no-auto-merge` label blocks automatic merging. A successful invocation
+can report `blocked` or `pending`. Only `merged` confirms a squash merge at the inspected SHA.
+The CLI can update a behind branch and, after a merge, at most one other eligible behind PR on the
+same base. Renovate handles its own rebases. A short-lived App token scoped to the caller lets these
+updates trigger PR CI and merges trigger base-branch push workflows.
+
+Both jobs cache the CLI and its Linux runtime by runner OS, architecture and agent-platform revision.
+A hit skips Nix and the Rust build. The gate saves the bundle before checking approval so a failed gate
+can still warm the cache for the next review. [GitHub cache scope](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)
+isolates PR caches from the default branch. A `workflow_run` may therefore need its own build.
+To stop automatic merges immediately, disable the auto-merge caller. To change policy for pinned callers,
+release the edited policy and update their pins.
 
 ## mutation-full.yml and mutation-diff.yml
 

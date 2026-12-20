@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "allowed_pr_types": ["docs", "test", "refactor", "renovate"],
+  "required_labels": [],
+  "blocked_labels": ["no-auto-merge"],
+  "blocked_repositories": [],
+  "blocked_paths": []
+}
