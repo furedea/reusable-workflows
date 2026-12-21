@@ -42,7 +42,7 @@ BIN
   for _extra in "$@"; do
     echo "extra" >"$_src/$_extra"
   done
-  (cd "$_src" && tar -czf "$_archive" .)
+  tar -czf "$_archive" -C "$_src" gh-auto-merge "$@"
 }
 
 make_clean_archive() {
@@ -112,7 +112,12 @@ script_with_digest() {
 @test "a download error fails cleanly before unpacking" {
   local _archive="$BATS_TEST_TMPDIR/good.tar.gz"
   make_clean_archive "$_archive"
-  CURL_STATUS=22 FAKE_ARCHIVE="$_archive" run bash "$SOURCE_SCRIPT"
-  [ "$status" -ne 0 ]
+  local _digest
+  _digest=$(sha256sum "$_archive" | awk '{print $1}')
+  local _script
+  _script=$(script_with_digest "$_digest")
+
+  CURL_STATUS=22 FAKE_ARCHIVE="$_archive" run bash "$_script"
+  [ "$status" -eq 22 ]
   [ ! -e "$CLI_DIR/gh-auto-merge" ]
 }
