@@ -385,7 +385,7 @@ open candidates is a no-op.
 
 The [pinned CLI](https://github.com/furedea/agent-platform/blob/08a470f0086379e3e91c4348b52d195b963279b9/docs/auto_merge.md)
 fetches the current head and rechecks the policy, change limits, required checks, unresolved threads and
-mergeability. Only qualifying docs, test, refactor and Renovate PRs can merge. Renovate also needs a
+mergeability. Only qualifying docs, test and Renovate PRs can merge. Renovate also needs a
 successful `dependency-review`. The `no-auto-merge` label blocks automatic merging. A successful invocation
 can report `blocked` or `pending`. Only `merged` confirms a squash merge at the inspected SHA.
 The CLI can update a behind branch and, after a merge, at most one other eligible behind PR on the
