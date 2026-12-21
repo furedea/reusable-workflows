@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "allowed_pr_types": ["docs", "test", "refactor", "renovate"],
+  "allowed_pr_types": ["docs", "test", "renovate"],
   "required_labels": [],
   "blocked_labels": ["no-auto-merge"],
   "blocked_repositories": [],
