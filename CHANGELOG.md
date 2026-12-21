@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.1](https://github.com/furedea/reusable-workflows/compare/v4.0.0...v4.0.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **auto-merge:** restrict allowed PR types to docs, test, and renovate ([#56](https://github.com/furedea/reusable-workflows/issues/56)) ([9f80f75](https://github.com/furedea/reusable-workflows/commit/9f80f75e00154db87de547e316e3c335648d4841))
+
 ## [4.0.0](https://github.com/furedea/reusable-workflows/compare/v3.3.0...v4.0.0) (2026-12-20)
 
 
