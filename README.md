@@ -383,7 +383,7 @@ stopping as soon as a PR merges. That way a pending run superseded by repository
 strand another eligible PR, while `--update-next-behind` advances the next behind candidate cleanly. No
 open candidates is a no-op.
 
-The [pinned CLI](https://github.com/furedea/agent-platform/blob/08a470f0086379e3e91c4348b52d195b963279b9/docs/auto_merge.md)
+The [pinned CLI](https://github.com/furedea/agent-platform/blob/v0.7.0/docs/auto_merge.md)
 fetches the current head and rechecks the policy, change limits, required checks, unresolved threads and
 mergeability. Only qualifying docs, test and Renovate PRs can merge. Renovate also needs a
 successful `dependency-review`. The `no-auto-merge` label blocks automatic merging. A successful invocation
@@ -392,10 +392,9 @@ The CLI can update a behind branch and, after a merge, at most one other eligibl
 same base. Renovate handles its own rebases. A short-lived App token scoped to the caller lets these
 updates trigger PR CI and merges trigger base-branch push workflows.
 
-Both jobs cache the CLI and its Linux runtime by runner OS, architecture and agent-platform revision.
-A hit skips Nix and the Rust build. The gate saves the bundle before checking approval so a failed gate
-can still warm the cache for the next review. [GitHub cache scope](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)
-isolates PR caches from the default branch. A `workflow_run` may therefore need its own build.
+Both jobs download the static Linux `gh-auto-merge` release binary from `furedea/agent-platform`
+(`v0.7.0`) and verify its pinned SHA-256 checksum and archive contents in
+`scripts/auto-merge/install_cli.sh` before running it, so neither job needs Nix or Actions caching.
 To stop automatic merges immediately, disable the auto-merge caller. To change policy for pinned callers,
 release the edited policy and update their pins.
 
