@@ -387,7 +387,7 @@ stopping as soon as a PR merges. That way a pending run superseded by repository
 strand another eligible PR, while `--update-next-behind` advances the next behind candidate cleanly. No
 open candidates is a no-op.
 
-The [pinned CLI](https://github.com/furedea/agent-platform/blob/v0.7.0/docs/auto_merge.md)
+The [pinned CLI](https://github.com/furedea/agent-platform/blob/v0.7.1/docs/auto_merge.md)
 fetches the current head and rechecks the policy, change limits, required checks, unresolved threads and
 mergeability. Only qualifying docs, test and Renovate PRs can merge. Renovate also needs a
 successful `dependency-review`. The `no-auto-merge` label blocks automatic merging. A successful invocation
@@ -397,7 +397,7 @@ same base. Renovate handles its own rebases. A short-lived App token scoped to t
 updates trigger PR CI and merges trigger base-branch push workflows.
 
 Both jobs download the static Linux `gh-auto-merge` release binary from `furedea/agent-platform`
-(`v0.7.0`) and verify its pinned SHA-256 checksum and archive contents in
+(`v0.7.1`) and verify its pinned SHA-256 checksum and archive contents in
 `scripts/auto-merge/install_cli.sh` before running it, so neither job needs Nix or Actions caching.
 To stop automatic merges immediately, disable the auto-merge caller. To change policy for pinned callers,
 release the edited policy and update their pins.
