@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.1](https://github.com/furedea/reusable-workflows/compare/v4.1.0...v4.1.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **review-gate:** sync pull_request checks, default approver, and pin CLI v0.7.1 ([#61](https://github.com/furedea/reusable-workflows/issues/61)) ([b5c598c](https://github.com/furedea/reusable-workflows/commit/b5c598c494dbc497f9aaf1ac67ed3233087027ae))
+
 ## [4.1.0](https://github.com/furedea/reusable-workflows/compare/v4.0.1...v4.1.0) (2026-12-22)
 
 
