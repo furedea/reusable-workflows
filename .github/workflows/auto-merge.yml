@@ -40,10 +40,9 @@ jobs:
     name: auto-merge
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions: {}
     env:
-      AGENT_PLATFORM_REV: 08a470f0086379e3e91c4348b52d195b963279b9
       POLICY: .auto-merge/${{ inputs.config-path }}
     steps:
       # actionlint 1.7.12 does not know job.workflow_repository or job.workflow_sha yet.
@@ -83,43 +82,16 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /${{ inputs.config-path }}
-            /scripts/auto-merge/build_cli.sh
+            /scripts/auto-merge/install_cli.sh
             /scripts/auto-merge/merge.sh
           persist-credentials: false
 
-      # The cache version includes the path. Repackage when the Linux loader or wrapper changes.
-      - name: Select the CLI cache directory
-        env:
-          BUILD_HASH: ${{ hashFiles('.auto-merge/scripts/auto-merge/build_cli.sh') }}
-        run: echo "CLI_DIR=$RUNNER_TEMP/gh-auto-merge-${BUILD_HASH:?}" >>"$GITHUB_ENV"
-
-      - name: Restore gh-auto-merge
-        id: cli
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CLI_DIR }}
-          key: gh-auto-merge-${{ runner.os }}-${{ runner.arch }}-${{ env.AGENT_PLATFORM_REV }}
-
-      - name: Install Nix
-        if: steps.cli.outputs.cache-hit != 'true'
-        uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
-        with:
-          github_access_token: ${{ steps.app-token.outputs.token }}
-
-      - name: Build gh-auto-merge for reuse without Nix
-        if: steps.cli.outputs.cache-hit != 'true'
-        run: bash .auto-merge/scripts/auto-merge/build_cli.sh
-
-      - name: Cache gh-auto-merge
-        if: steps.cli.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.CLI_DIR }}
-          key: ${{ steps.cli.outputs.cache-primary-key }}
+      - name: Install verified gh-auto-merge binary
+        run: bash .auto-merge/scripts/auto-merge/install_cli.sh
 
       - name: Recheck eligibility and merge at the inspected head
         env:
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_NUMBER: ${{ inputs.pull-request-number || '' }}
           HEAD_SHA: ${{ inputs.head-sha || github.event.workflow_run.head_sha }}
-        run: PATH="$CLI_DIR:$PATH" bash .auto-merge/scripts/auto-merge/merge.sh
+        run: PATH="$RUNNER_TEMP/gh-auto-merge:$PATH" bash .auto-merge/scripts/auto-merge/merge.sh
