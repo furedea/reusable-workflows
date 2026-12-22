@@ -344,7 +344,9 @@ jobs:
 Require `review-gate / review-gate` and `all-green` independently in the base branch ruleset. Confirm the check
 names and publisher in the caller before changing its approval rules. A review reruns only the gate; when a
 `pull_request_review` event changes the verdict on a commit whose `pull_request` run disagrees, the job requests a
-rerun of that `pull_request` run so the prior failed check run turns green in place without a bypass. It uses the
+rerun of that `pull_request` run so the prior failed check run turns green in place without a bypass (on fork pull
+requests GitHub downgrades `GITHUB_TOKEN` to read-only, so the rerun step warns without failing a passing review
+and the prior `pull_request` run can be rerun manually). It uses the
 Actions token and accepts either the named reviewer's current approval on the exact head or static eligibility
 under the shared policy. It never waits for checks or mergeability. For example, an approved `feat:` PR can pass
 the gate and still needs a manual merge.
