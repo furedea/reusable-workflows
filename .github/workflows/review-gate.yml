@@ -20,7 +20,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: review-gate-${{ github.repository }}-${{ inputs.pull-request-number || github.event.pull_request.number || github.ref }}
+  group: review-gate-${{ github.repository }}-${{ github.event_name }}-${{ inputs.pull-request-number || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      actions: write
       contents: read
       pull-requests: read
     env:
@@ -62,6 +63,7 @@ jobs:
           sparse-checkout: |
             /${{ inputs.config-path }}
             /scripts/auto-merge/install_cli.sh
+            /scripts/auto-merge/review_gate.sh
           persist-credentials: false
 
       - name: Install verified gh-auto-merge binary
@@ -70,8 +72,9 @@ jobs:
       - name: Check approval or static eligibility
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
           PR_NUMBER: ${{ inputs.pull-request-number || github.event.pull_request.number }}
           APPROVER: ${{ inputs.approver }}
-        run: |
-          "$RUNNER_TEMP/gh-auto-merge/gh-auto-merge" review-gate --repo "$GITHUB_REPOSITORY" \
-            --number "$PR_NUMBER" --config "$POLICY" --approver "$APPROVER" --json
+          GH_AUTO_MERGE_BIN: ${{ runner.temp }}/gh-auto-merge/gh-auto-merge
+        run: bash .auto-merge/scripts/auto-merge/review_gate.sh
