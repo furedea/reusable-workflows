@@ -314,9 +314,10 @@ Keep the caller workflows, approver and App credentials under trusted control.
 
 ### Review gate
 
-Add `.github/workflows/review-gate.yml` alongside CI. Set the repository variable `REVIEW_APPROVER` to
-the trusted GitHub login without `@`. The required `approver` input selects that reviewer. The optional
-`pull-request-number` overrides the number from the PR or review event.
+Add `.github/workflows/review-gate.yml` alongside CI. The optional `approver` input selects the trusted
+GitHub login without `@` and defaults to `github.repository_owner` when omitted or empty (for example on a
+personal account; set the repository variable `REVIEW_APPROVER` to override it on an organization repository).
+The optional `pull-request-number` overrides the number from the PR or review event.
 
 ```yaml
 name: Review gate
@@ -333,17 +334,22 @@ jobs:
   review-gate:
     uses: furedea/reusable-workflows/.github/workflows/review-gate.yml@<full-commit-sha> # vX.Y.Z
     permissions:
+      actions: write
       contents: read
       pull-requests: read
     with:
-      approver: ${{ vars.REVIEW_APPROVER }}
+      approver: ${{ vars.REVIEW_APPROVER }} # optional; falls back to github.repository_owner when unset
 ```
 
-Require `review-gate` and `all-green` independently in the base branch ruleset. Confirm the check names
-and publisher in the caller before changing its approval rules. A review reruns only the gate. It uses
-the read-only Actions token and accepts either the named reviewer's current approval on the exact head
-or static eligibility under the shared policy. It never waits for checks or mergeability. For example,
-an approved `feat:` PR can pass the gate and still needs a manual merge.
+Require `review-gate / review-gate` and `all-green` independently in the base branch ruleset. Confirm the check
+names and publisher in the caller before changing its approval rules. A review reruns only the gate; when a
+`pull_request_review` event changes the verdict on a commit whose `pull_request` run disagrees, the job requests a
+rerun of that `pull_request` run so the prior failed check run turns green in place without a bypass (on fork pull
+requests GitHub downgrades `GITHUB_TOKEN` to read-only, so the rerun step warns without failing a passing review
+and the prior `pull_request` run can be rerun manually). It uses the
+Actions token and accepts either the named reviewer's current approval on the exact head or static eligibility
+under the shared policy. It never waits for checks or mergeability. For example, an approved `feat:` PR can pass
+the gate and still needs a manual merge.
 
 ### Auto-merge
 
@@ -383,7 +389,7 @@ stopping as soon as a PR merges. That way a pending run superseded by repository
 strand another eligible PR, while `--update-next-behind` advances the next behind candidate cleanly. No
 open candidates is a no-op.
 
-The [pinned CLI](https://github.com/furedea/agent-platform/blob/v0.7.0/docs/auto_merge.md)
+The [pinned CLI](https://github.com/furedea/agent-platform/blob/v0.7.1/docs/auto_merge.md)
 fetches the current head and rechecks the policy, change limits, required checks, unresolved threads and
 mergeability. Only qualifying docs, test and Renovate PRs can merge. Renovate also needs a
 successful `dependency-review`. The `no-auto-merge` label blocks automatic merging. A successful invocation
@@ -393,7 +399,7 @@ same base. Renovate handles its own rebases. A short-lived App token scoped to t
 updates trigger PR CI and merges trigger base-branch push workflows.
 
 Both jobs download the static Linux `gh-auto-merge` release binary from `furedea/agent-platform`
-(`v0.7.0`) and verify its pinned SHA-256 checksum and archive contents in
+(`v0.7.1`) and verify its pinned SHA-256 checksum and archive contents in
 `scripts/auto-merge/install_cli.sh` before running it, so neither job needs Nix or Actions caching.
 To stop automatic merges immediately, disable the auto-merge caller. To change policy for pinned callers,
 release the edited policy and update their pins.

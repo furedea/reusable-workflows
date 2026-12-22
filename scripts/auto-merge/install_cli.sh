@@ -2,9 +2,9 @@
 # Download and verify the pinned immutable gh-auto-merge static Linux binary.
 set -euo pipefail
 
-readonly AGENT_PLATFORM_TAG="v0.7.0"
+readonly AGENT_PLATFORM_TAG="v0.7.1"
 readonly GH_AUTO_MERGE_ASSET="gh-auto-merge-x86_64-unknown-linux-musl.tar.gz"
-readonly GH_AUTO_MERGE_SHA256="80e6beca0de752a4076c1eb7d19ed40edc7c445ce15fe386cdd1031323e7b503"
+readonly GH_AUTO_MERGE_SHA256="dddb7531c0303922121389059458f68c3a083949a042eb3a0439a409dea48959"
 readonly RELEASE_URL="https://github.com/furedea/agent-platform/releases/download/${AGENT_PLATFORM_TAG}/${GH_AUTO_MERGE_ASSET}"
 
 readonly BUNDLE="${CLI_DIR:-${RUNNER_TEMP:?}/gh-auto-merge}"
