@@ -72,7 +72,7 @@ jobs:
 
   # Bats tests the ADR scripts on generated repositories, including failing cases that would fail all-green
   # if used as workflow fixtures. The mutation tests use result files from real tool runs.
-  script-test:
+  test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -126,7 +126,7 @@ jobs:
       - nix-setup
       - adr-lint
       - adr-lint-madr-from
-      - script-test
+      - test
       - ast-grep
       - claude-review
       - codex-review
