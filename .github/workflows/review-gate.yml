@@ -4,9 +4,10 @@ on:
   workflow_call:
     inputs:
       approver:
-        description: GitHub login whose approval of the current head satisfies the gate
-        required: true
+        description: GitHub login whose approval of the current head satisfies the gate (defaults to the repository owner)
+        required: false
         type: string
+        default: ""
       pull-request-number:
         description: Pull request number (defaults to the pull request or review event)
         required: false
@@ -75,6 +76,6 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           PR_NUMBER: ${{ inputs.pull-request-number || github.event.pull_request.number }}
-          APPROVER: ${{ inputs.approver }}
+          APPROVER: ${{ inputs.approver || github.repository_owner }}
           GH_AUTO_MERGE_BIN: ${{ runner.temp }}/gh-auto-merge/gh-auto-merge
         run: bash .auto-merge/scripts/auto-merge/review_gate.sh

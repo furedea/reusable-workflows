@@ -314,9 +314,10 @@ Keep the caller workflows, approver and App credentials under trusted control.
 
 ### Review gate
 
-Add `.github/workflows/review-gate.yml` alongside CI. Set the repository variable `REVIEW_APPROVER` to
-the trusted GitHub login without `@`. The required `approver` input selects that reviewer. The optional
-`pull-request-number` overrides the number from the PR or review event.
+Add `.github/workflows/review-gate.yml` alongside CI. The optional `approver` input selects the trusted
+GitHub login without `@` and defaults to `github.repository_owner` when omitted or empty (for example on a
+personal account; set the repository variable `REVIEW_APPROVER` to override it on an organization repository).
+The optional `pull-request-number` overrides the number from the PR or review event.
 
 ```yaml
 name: Review gate
@@ -337,7 +338,7 @@ jobs:
       contents: read
       pull-requests: read
     with:
-      approver: ${{ vars.REVIEW_APPROVER }}
+      approver: ${{ vars.REVIEW_APPROVER }} # optional; falls back to github.repository_owner when unset
 ```
 
 Require `review-gate / review-gate` and `all-green` independently in the base branch ruleset. Confirm the check
