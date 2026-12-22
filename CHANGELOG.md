@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.0](https://github.com/furedea/reusable-workflows/compare/v4.0.1...v4.1.0) (2026-12-22)
+
+
+### Features
+
+* **auto-merge:** download verified static gh-auto-merge release binary ([#58](https://github.com/furedea/reusable-workflows/issues/58)) ([25d20c2](https://github.com/furedea/reusable-workflows/commit/25d20c21b2add96a8f575658ec4e0ec5cc161e22))
+
 ## [4.0.1](https://github.com/furedea/reusable-workflows/compare/v4.0.0...v4.0.1) (2026-12-21)
 
 
