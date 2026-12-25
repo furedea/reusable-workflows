@@ -337,9 +337,17 @@ jobs:
       actions: write
       contents: read
       pull-requests: read
+      statuses: write
     with:
       approver: ${{ vars.REVIEW_APPROVER }} # optional; falls back to github.repository_owner when unset
 ```
+
+When upgrading, grant `statuses: write` to the caller job. The gate posts the `auto-merge / reason` commit status
+on the inspected PR head. The PR merge box shows who approved the change, which kind qualified for auto-merge,
+or why the gate blocked it. The description is limited to 140 characters. Follow the status link to the Actions
+run summary for the full table of blocking reasons. If the post fails (for example on a fork PR with a read-only
+token), the job warns and still writes the summary, applies the gate verdict and handles reruns as usual. Keep
+this status informational.
 
 Require `review-gate / review-gate` and `all-green` independently in the base branch ruleset. Confirm the check
 names and publisher in the caller before changing its approval rules. A review reruns only the gate; when a
