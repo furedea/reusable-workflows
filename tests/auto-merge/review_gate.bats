@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Verify review-gate evaluation and pull_request_review rerun synchronization.
+# Verify review-gate reporting and pull_request_review rerun synchronization.
 # bats file_tags=stateful
 
 readonly SCRIPT="$BATS_TEST_DIRNAME/../../scripts/auto-merge/review_gate.sh"
@@ -9,6 +9,9 @@ setup() {
   export GITHUB_REPOSITORY=owner/repo
   export GITHUB_EVENT_NAME=pull_request_review
   export GITHUB_RUN_ID=9001
+  export GITHUB_STEP_SUMMARY="$BATS_TEST_TMPDIR/summary.md"
+  STATUS_FILE="$BATS_TEST_TMPDIR/status.json"
+  export GATE_OUTPUT
   export PR_NUMBER=42
   export POLICY="config/auto_merge.json"
   export APPROVER=furedea
@@ -28,6 +31,10 @@ CLI
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$BATS_TEST_TMPDIR/gh.log"
+if [[ "$1" == api && "$2" == -X && "$3" == POST && "$4" == repos/owner/repo/statuses/* && "$5" == --input && "$6" == - ]]; then
+  cat >"$BATS_TEST_TMPDIR/status.json"
+  exit "${STATUS_API_STATUS:-0}"
+fi
 if [[ "$1" == api && "$2" == "repos/owner/repo/actions/runs/9001" ]]; then
   if [[ "${RUN_LOOKUP_STATUS:-0}" -ne 0 ]]; then
     exit "$RUN_LOOKUP_STATUS"
@@ -58,12 +65,101 @@ GH
   chmod +x "$GH_AUTO_MERGE_BIN" "$BATS_TEST_TMPDIR/gh"
 }
 
-@test "pull_request event does not query or rerun prior runs" {
+@test "a blocked pull_request reports the reasons on the inspected head without querying or rerunning prior runs" {
+  GATE_OUTPUT=$(jq -nc --arg sha "$SHA" '{passed:false, head_sha:$sha, reasons:[
+    {category:"eligibility", detail:"disallowed commit type"},
+    {category:"permission", detail:"workflow changed"}
+  ]}')
+  GITHUB_EVENT_NAME=pull_request GATE_STATUS=1 run bash "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/gh.log")" = "api -X POST repos/owner/repo/statuses/$SHA --input -" ]
+  jq -e '
+    .state == "failure" and .context == "auto-merge / reason" and
+    .target_url == "https://github.com/owner/repo/actions/runs/9001" and
+    (.description | length <= 140 and contains("Blocked (2)") and
+      contains("eligibility") and contains("disallowed commit type") and contains("workflow changed"))
+  ' "$STATUS_FILE"
+}
+
+@test "the summary appends a full reason table and keeps Markdown in filenames inside code spans" {
+  echo "Previous section" >"$GITHUB_STEP_SUMMARY"
+  local _filename='docs/a|b``[link](https://example.org)`.md'
+  GATE_OUTPUT=$(jq -nc --arg sha "$SHA" --arg filename "$_filename" '{passed:false, head_sha:$sha, reasons:[
+    {category:"permission", detail:("x" * 150 + "end " + "`" * 85 + "[link](https://example.org)")},
+    {category:"behavior", detail:("changed\n" + $filename)}
+  ]}')
+  GITHUB_EVENT_NAME=pull_request GATE_STATUS=1 run bash "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [ "$(head -n 1 "$GITHUB_STEP_SUMMARY")" = "Previous section" ]
+  grep -Eq '^#+ .*Review gate' "$GITHUB_STEP_SUMMARY"
+  grep -F 'Blocked' "$GITHUB_STEP_SUMMARY"
+  grep -E '^\| *Category *\| *Detail *\|' "$GITHUB_STEP_SUMMARY"
+  grep -E '^\| *:?-+:? *\| *:?-+:? *\|' "$GITHUB_STEP_SUMMARY"
+  # cmark-gfm treats code delimiters longer than 80 backticks as plain text.
+  grep -E '^\|.*permission.*\| `{1,80} x{150}end `{85}\[link\].*\|$' "$GITHUB_STEP_SUMMARY"
+  grep -F '``` changed docs/a\|b``[link](https://example.org)`.md ```' "$GITHUB_STEP_SUMMARY"
+  [ "$(grep -c '^|' "$GITHUB_STEP_SUMMARY")" -eq 4 ]
+}
+
+@test "a long block description fits on one line and retains the first reason and an ellipsis" {
+  GATE_OUTPUT=$(jq -nc --arg sha "$SHA" '{passed:false, head_sha:$sha, reasons:[
+    {category:"permission", detail:"workflow\nchanged\r\t\u001b\u007f\u0085\u2028here"},
+    {category:"behavior", detail:("長" * 180)}
+  ]}')
+  GITHUB_EVENT_NAME=pull_request GATE_STATUS=1 run bash "$SCRIPT"
+  [ "$status" -eq 1 ]
+  jq -e '.description | length <= 140 and endswith("...") and contains("permission") and
+    contains("workflow") and contains("here") and (test("[\u0000-\u001f\u007f-\u009f\u2028\u2029]") | not)' "$STATUS_FILE"
+}
+
+@test "a current approval reports success with the configured approver and omits an invalid run URL" {
+  GITHUB_EVENT_NAME=pull_request GITHUB_RUN_ID=invalid \
+    GATE_OUTPUT="$(jq -nc --arg sha "$SHA" '{passed:true, head_sha:$sha, reason:"human_approved"}')" \
+    run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  jq -e '.state == "success" and (has("target_url") | not) and
+    (.description | length <= 140 and contains("Passed") and contains("@furedea"))' "$STATUS_FILE"
+  grep -Eq '^#+ .*Review gate' "$GITHUB_STEP_SUMMARY"
+  grep -E 'Passed.*@furedea' "$GITHUB_STEP_SUMMARY"
+}
+
+@test "static eligibility reports the eligible kind without claiming human approval" {
+  GITHUB_EVENT_NAME=pull_request GITHUB_STEP_SUMMARY='' \
+    GATE_OUTPUT="$(jq -nc --arg sha "$SHA" '{passed:true, head_sha:$sha, reason:"auto_merge_eligible", kind:"docs"}')" \
+    run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  jq -e '.state == "success" and (.description | contains("eligible") and contains("docs") and
+    (contains("@furedea") | not))' "$STATUS_FILE"
+}
+
+@test "a changed pull request reports a string reason and stays blocked when posting fails" {
+  GITHUB_EVENT_NAME=pull_request GATE_STATUS=1 STATUS_API_STATUS=3 \
+    GATE_OUTPUT="$(jq -nc --arg sha "$SHA" '{passed:false, head_sha:$sha, reasons:["pull_changed"]}')" \
+    run bash "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"::warning::"*status* ]]
+  jq -e '.state == "failure" and (.description | contains("pull_changed"))' "$STATUS_FILE"
+  grep -E '^\|.*pull_changed.*\|$' "$GITHUB_STEP_SUMMARY"
+}
+
+@test "a read-only token warns on status failure without failing approval or preventing reruns" {
+  echo '{"workflow_runs":[{"id":99,"status":"completed","conclusion":"failure"}]}' >"$BATS_TEST_TMPDIR/runs.json"
+  STATUS_API_STATUS=1 \
+    GATE_OUTPUT="$(jq -nc --arg sha "$SHA" '{passed:true, head_sha:$sha, reason:"human_approved"}')" \
+    run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"::warning::"*status* ]]
+  grep -E 'Passed.*@furedea' "$GITHUB_STEP_SUMMARY"
+  [ "$(cat "$BATS_TEST_TMPDIR/reruns.log")" = "repos/owner/repo/actions/runs/99/rerun" ]
+}
+
+@test "a passing pull_request event does not query or rerun prior runs" {
   GITHUB_EVENT_NAME=pull_request \
     GATE_OUTPUT="{\"passed\":true,\"head_sha\":\"$SHA\"}" \
     run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [ ! -e "$BATS_TEST_TMPDIR/gh.log" ]
+  [ "$(wc -l <"$BATS_TEST_TMPDIR/gh.log")" -eq 1 ]
+  [ -s "$STATUS_FILE" ]
 }
 
 @test "passing pull_request_review reruns failed and cancelled pull_request runs on the same head" {
@@ -77,6 +173,7 @@ JSON
   GATE_OUTPUT="{\"passed\":true,\"head_sha\":\"$SHA\"}" \
     run bash "$SCRIPT"
   [ "$status" -eq 0 ]
+  grep -F "runs?head_sha=$SHA&event=pull_request" "$BATS_TEST_TMPDIR/gh.log"
   [ "$(cat "$BATS_TEST_TMPDIR/reruns.log")" = $'repos/owner/repo/actions/runs/101/rerun\nrepos/owner/repo/actions/runs/103/rerun' ]
 }
 
