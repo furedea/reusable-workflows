@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.0.0](https://github.com/furedea/reusable-workflows/compare/v4.1.1...v5.0.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* **review-gate:** publish block reason via commit status and step summary ([#63](https://github.com/furedea/reusable-workflows/issues/63))
+
+### Features
+
+* **review-gate:** publish block reason via commit status and step summary ([#63](https://github.com/furedea/reusable-workflows/issues/63)) ([fa1614e](https://github.com/furedea/reusable-workflows/commit/fa1614e23b04dc61d3fa860a5420b3cbf97cc5ec))
+
 ## [4.1.1](https://github.com/furedea/reusable-workflows/compare/v4.1.0...v4.1.1) (2026-12-22)
 
 
